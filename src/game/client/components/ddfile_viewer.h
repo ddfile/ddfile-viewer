@@ -97,6 +97,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		int m_Count = 0;
 		int m_Index = -1;
 		int m_Source = 0;
+		std::array<int, 2> m_aLastBoardRun{-1, -1};
 		bool m_TeamBoard = false;
 		bool m_DDNetPlayerDemos = false;
 	};
