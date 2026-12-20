@@ -97,6 +97,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		int m_Rank = -1;
 		int m_TeamRank = -1;
 		std::string m_LocalPath;
+		CMapInfo m_LocalMap{};
+		bool m_LocalMapMatches = true;
 	};
 
 	static constexpr int MAX_ARCHIVE_RUNS = 10;
@@ -278,7 +280,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void RestoreAfterVideo();
 #endif
 
-	const char *PlayLocal(const char *pPath, bool UseVideo, const std::optional<CReplayAnchor> &Anchor = std::nullopt, bool *pWrongMap = nullptr);
+	const char *PlayLocal(const char *pPath, bool UseVideo, const std::optional<CReplayAnchor> &Anchor = std::nullopt, bool *pWrongMap = nullptr, std::unique_ptr<CReplayMap> pReplayMap = {});
 	const char *ActivateReplay(std::unique_ptr<CDemoPlayer> pPlayer, std::unique_ptr<CReplayMap> pReplayMap, std::optional<int> Tick);
 	bool CanUseNativePlayback() const;
 	void ClearPendingReplay();
@@ -286,7 +288,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void ShowArchiveError(const char *pError);
 	bool TryArchiveFallback();
 	bool ArchiveLoading() const;
-	std::unique_ptr<CReplayMap> LoadReplayMap(CDemoPlayer &Player, const CMapInfo &MapInfo);
+	static std::unique_ptr<CReplayMap> LoadReplayMap(IStorage &Storage, CDemoPlayer &Player, const CMapInfo &MapInfo);
 	void LoadReplayMapGraphics(CReplayMap &Map);
 	void ReleaseReplayMap(std::unique_ptr<CReplayMap> &pMap);
 	void CancelArchiveRequest();
@@ -329,7 +331,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	int ReadDDFileRuns(const IHttpRequest &Request);
 	std::optional<int> ReadOfficialRuns(const IHttpRequest &Request);
 	void StartRun(int RunIndex, bool UseCache = true);
-	void FinishLocalRun();
+	void FinishLocalRun(std::unique_ptr<CReplayMap> pReplayMap);
 	const CCachedDemo *FindCachedDemo() const;
 	void ClearDemoCache();
 	void UseCachedDemo(const CCachedDemo &Demo);
