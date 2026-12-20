@@ -26,6 +26,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -189,6 +190,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	std::optional<CDDFileRunList> m_CachedDDFileRuns;
 	std::shared_ptr<IHttpRequest> m_pLoginRequest;
 	std::string m_LoginTicket;
+	uint64_t m_LoginGeneration = 0;
 	std::string m_DeviceProof;
 	bool m_RenewingDevice = false;
 	bool m_TriedDeviceRenewal = false;
@@ -223,18 +225,15 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	char m_aTemporaryDemo[IO_MAX_PATH_LENGTH] = "";
 	struct CCachedDemo
 	{
-		std::string m_Url;
+		std::string m_Key;
 		std::string m_Path;
-		std::string m_Etag;
 		std::shared_ptr<const CDemoPlayer::CFileIndex> m_pIndex;
 	};
 	// Two completed recordings (at most 128 MiB each), plus the in-flight download.
 	static constexpr size_t MAX_CACHED_DEMOS = 2;
 	std::vector<CCachedDemo> m_vCachedDemos;
-	std::string m_DownloadUrl;
-	std::string m_DownloadEtag;
+	std::string m_DemoCacheKey;
 	bool m_UsingCachedDemo = false;
-	bool m_RevalidatingDemo = false;
 	char m_aCompressedDemo[IO_MAX_PATH_LENGTH] = "";
 	std::optional<CReplayAnchor> m_ViewerPosition;
 	std::optional<CReplayAnchor> m_SeekAnchor;

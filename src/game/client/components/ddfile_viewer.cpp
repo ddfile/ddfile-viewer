@@ -1317,7 +1317,6 @@ void CDDFileViewer::SelectArchive(int Source)
 		if(m_CachedDDFileRuns && !m_LoginTicket.empty() &&
 			(!m_pArchiveProject || str_comp(m_pArchiveProject, m_CachedDDFileRuns->m_pProject) == 0))
 		{
-			// StartRun still requests the recording with authorization.
 			m_pArchiveProject = m_CachedDDFileRuns->m_pProject;
 			m_Archive.m_DDNetPlayerDemos = str_comp(m_pArchiveProject, "DDNet") == 0;
 			m_Archive.m_Count = m_CachedDDFileRuns->m_vRuns.size();
@@ -1361,7 +1360,10 @@ void CDDFileViewer::ShowArchiveError(const char *pError)
 void CDDFileViewer::SetLoginTicket(std::string Ticket)
 {
 	if(m_LoginTicket != Ticket)
+	{
+		++m_LoginGeneration;
 		m_CachedDDFileRuns.reset();
+	}
 	m_LoginTicket = std::move(Ticket);
 }
 
@@ -1633,7 +1635,7 @@ std::optional<int> CDDFileViewer::ReadOfficialRuns(const IHttpRequest &Request)
 
 const CDDFileViewer::CCachedDemo *CDDFileViewer::FindCachedDemo() const
 {
-	const auto It = std::ranges::find(m_vCachedDemos, m_DownloadUrl, &CCachedDemo::m_Url);
+	const auto It = std::ranges::find(m_vCachedDemos, m_DemoCacheKey, &CCachedDemo::m_Key);
 	return It != m_vCachedDemos.end() && Storage()->FileExists(It->m_Path.c_str(), IStorage::TYPE_SAVE) ? &*It : nullptr;
 }
 
@@ -1646,10 +1648,8 @@ void CDDFileViewer::ClearDemoCache()
 
 void CDDFileViewer::UseCachedDemo(const CCachedDemo &Demo)
 {
-	RemoveTemporaryDemo();
 	str_copy(m_aTemporaryDemo, Demo.m_Path.c_str());
 	m_UsingCachedDemo = true;
-	m_DownloadEtag = Demo.m_Etag;
 	m_pPreparedIndex = Demo.m_pIndex;
 	log_info("ddfile/viewer", "reusing archive demo from session cache");
 	FinishDownload(200, true);
@@ -1678,8 +1678,6 @@ void CDDFileViewer::StartRun(int RunIndex, bool UseCache)
 		Engine()->AddJob(m_pIndexJob);
 		return;
 	}
-	Storage()->CreateFolder(VIEWER_CACHE, IStorage::TYPE_SAVE);
-	str_format(m_aTemporaryDemo, sizeof(m_aTemporaryDemo), "%s/preview-%d-%lld.demo", VIEWER_CACHE, process_id(), (long long)time_get());
 	if((Run.m_Rank >= 0) != (Run.m_TeamRank >= 0))
 		m_Archive.m_TeamBoard = Run.m_TeamRank >= 0;
 	m_OfficialDownload = m_Archive.m_Source == 0;
@@ -1688,7 +1686,6 @@ void CDDFileViewer::StartRun(int RunIndex, bool UseCache)
 	{
 		str_format(aUrl, sizeof(aUrl), "%s%s%s%s", COfficialReplayCatalog::DEMO_URL, Run.m_aOfficialBlob,
 			Run.m_aOfficialRevision[0] ? "?v=" : "", Run.m_aOfficialRevision);
-		str_format(m_aCompressedDemo, sizeof(m_aCompressedDemo), "%s.gz", m_aTemporaryDemo);
 	}
 	else
 	{
@@ -1696,20 +1693,19 @@ void CDDFileViewer::StartRun(int RunIndex, bool UseCache)
 		EscapeUrl(aMap, GameClient()->Map()->BaseName());
 		str_format(aUrl, sizeof(aUrl), "%s?map=%s&project=%s&run=%s", PLAYER_DEMOS_API, aMap, m_pArchiveProject, Run.m_aId);
 	}
-	m_DownloadUrl = aUrl;
-	const CCachedDemo *pCached = UseCache ? FindCachedDemo() : nullptr;
-	if(pCached && m_OfficialDownload)
+	m_DemoCacheKey = aUrl;
+	if(!m_OfficialDownload)
+		m_DemoCacheKey += '#' + std::to_string(m_LoginGeneration);
+	if(const CCachedDemo *pCached = UseCache ? FindCachedDemo() : nullptr)
 	{
 		UseCachedDemo(*pCached);
 		return;
 	}
+	Storage()->CreateFolder(VIEWER_CACHE, IStorage::TYPE_SAVE);
+	str_format(m_aTemporaryDemo, sizeof(m_aTemporaryDemo), "%s/preview-%d-%lld.demo", VIEWER_CACHE, process_id(), (long long)time_get());
+	if(m_OfficialDownload)
+		str_format(m_aCompressedDemo, sizeof(m_aCompressedDemo), "%s.gz", m_aTemporaryDemo);
 	m_pArchiveRequest = HttpGetFile(aUrl, Storage(), m_OfficialDownload ? m_aCompressedDemo : m_aTemporaryDemo, IStorage::TYPE_SAVE);
-	if(pCached && !pCached->m_Etag.empty())
-	{
-		// The archive must confirm access to the same version before we reuse it.
-		m_pArchiveRequest->IfNoneMatch(pCached->m_Etag.c_str());
-		m_RevalidatingDemo = true;
-	}
 	AddArchiveAuthorization(*m_pArchiveRequest);
 	m_pArchiveRequest->Timeout(CTimeout{4000, m_OfficialDownload ? 240000L : 35000L, 1024, 8});
 	m_pArchiveRequest->MaxResponseSize(m_OfficialDownload ? MAX_OFFICIAL_DEMO_BYTES : MAX_DEMO_BYTES);
@@ -1771,8 +1767,6 @@ void CDDFileViewer::RemoveTemporaryDemo()
 		m_aTemporaryDemo[0] = '\0';
 	}
 	m_UsingCachedDemo = false;
-	m_RevalidatingDemo = false;
-	m_DownloadEtag.clear();
 	m_pPreparedIndex.reset();
 }
 
@@ -1918,19 +1912,7 @@ void CDDFileViewer::UpdateArchive()
 		FinishDownload(Status, false);
 		return;
 	}
-	const bool NotModified = std::exchange(m_RevalidatingDemo, false) && Status == 304;
-	pRequest->OnValidation(Status == 200 || NotModified);
-	if(NotModified)
-	{
-		const auto *pCached = FindCachedDemo();
-		if(pCached && pCached->m_Etag == pRequest->ResultEtag())
-			UseCachedDemo(*pCached);
-		else
-			StartRun(m_Archive.m_Index, false);
-		return;
-	}
-	if(Status == 200 && !m_OfficialDownload)
-		m_DownloadEtag = pRequest->ResultEtag();
+	pRequest->OnValidation(Status == 200);
 	const bool Ready = Status == 200 && pRequest->State() == EHttpState::DONE;
 	if(Ready && m_OfficialDownload)
 	{
@@ -2057,14 +2039,14 @@ void CDDFileViewer::CompleteArchivePlayback()
 	m_aReplayViewed.fill(false);
 	if(!IsOpeningLocalArchive())
 	{
-		const auto It = std::ranges::find(m_vCachedDemos, m_DownloadUrl, &CCachedDemo::m_Url);
+		const auto It = std::ranges::find(m_vCachedDemos, m_DemoCacheKey, &CCachedDemo::m_Key);
 		if(It != m_vCachedDemos.end())
 		{
 			if(!m_UsingCachedDemo)
 				Storage()->RemoveFile(It->m_Path.c_str(), IStorage::TYPE_SAVE);
 			m_vCachedDemos.erase(It);
 		}
-		m_vCachedDemos.push_back({m_DownloadUrl, m_aTemporaryDemo, m_DownloadEtag, std::move(m_pPreparedIndex)});
+		m_vCachedDemos.push_back({m_DemoCacheKey, m_aTemporaryDemo, std::move(m_pPreparedIndex)});
 		if(m_vCachedDemos.size() > MAX_CACHED_DEMOS)
 		{
 			Storage()->RemoveFile(m_vCachedDemos.front().m_Path.c_str(), IStorage::TYPE_SAVE);
@@ -2072,7 +2054,6 @@ void CDDFileViewer::CompleteArchivePlayback()
 		}
 		m_aTemporaryDemo[0] = '\0';
 		m_UsingCachedDemo = false;
-		m_DownloadEtag.clear();
 		m_TriedDeviceRenewal = false;
 	}
 	m_pPreparedIndex.reset();
@@ -3491,7 +3472,7 @@ void CDDFileViewer::RenderOpeningPanel(CMenus &Menus)
 {
 	const char *pStatus = Localize("Checking demo availability");
 	std::optional<float> Progress;
-	if(m_pArchiveRequest && m_Archive.m_Index >= 0 && !m_RenewingDevice && !m_RevalidatingDemo)
+	if(m_pArchiveRequest && m_Archive.m_Index >= 0 && !m_RenewingDevice)
 	{
 		pStatus = Localize("Downloading demo");
 		const double Size = m_pArchiveRequest->Size();
