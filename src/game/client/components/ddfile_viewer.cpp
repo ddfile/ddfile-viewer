@@ -968,6 +968,7 @@ void CDDFileViewer::SelectArchive(int Source)
 	}
 	m_TriedDeviceRenewal = false;
 	m_Archive.m_TeamBoard = g_Config.m_ClDdfileViewerTeamRank;
+	m_Archive.m_aLastBoardRun.fill(-1);
 	m_Archive.m_Count = 0;
 	m_Archive.m_Index = -1;
 	m_NextRunIndex = -1;
@@ -1620,6 +1621,7 @@ void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 
 void CDDFileViewer::CompleteArchivePlayback()
 {
+	m_Archive.m_aLastBoardRun[m_Archive.m_TeamBoard] = m_Archive.m_Index;
 	m_ReplaySpectatorId = SPEC_FOLLOW;
 	m_aReplayViewed.fill(false);
 	const auto It = std::ranges::find(m_vCachedDemos, m_DownloadUrl, &CCachedDemo::m_Url);
@@ -3301,7 +3303,9 @@ int CDDFileViewer::OtherBoardRun() const
 	if(Other.m_Count == 1 && Other.m_aIndices[0] == Archive.m_Index &&
 		BoardRuns(Archive, Archive.m_TeamBoard).m_Count == 1)
 		return -1;
-	return Other.m_aIndices[0];
+	const int Last = Archive.m_aLastBoardRun[!Archive.m_TeamBoard];
+	const std::span OtherRuns(Other.m_aIndices.data(), Other.m_Count);
+	return std::ranges::find(OtherRuns, Last) != OtherRuns.end() ? Last : OtherRuns.front();
 }
 
 void CDDFileViewer::SwitchBoard()
@@ -3315,6 +3319,8 @@ void CDDFileViewer::SwitchBoard()
 		m_ArchivePickerOpen = true;
 		m_NextRunIndex = Index;
 	}
+	else
+		m_Archive.m_aLastBoardRun[!m_Archive.m_TeamBoard] = Index;
 	m_Archive.m_TeamBoard = !m_Archive.m_TeamBoard;
 	g_Config.m_ClDdfileViewerTeamRank = m_Archive.m_TeamBoard;
 }
