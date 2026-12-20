@@ -407,7 +407,7 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 			const std::string_view Name = pInfo->m_pName;
 			if(IsDir || Name.starts_with('.') || !Name.ends_with(".demo"))
 				return 0;
-			const int64_t Time = Scan.m_RaceDemos ? FinishTime(Name, Scan.m_Job.m_Map.m_aName) : UNKNOWN_TIME;
+			const int64_t Time = FinishTime(Name, Scan.m_Job.m_Map.m_aName);
 			if(Scan.m_RaceDemos ? Time == UNKNOWN_TIME : IsLegacyCacheDemo(Name))
 				return 0;
 			std::string Path = std::string(Scan.m_pFolder) + "/" + pInfo->m_pName;
