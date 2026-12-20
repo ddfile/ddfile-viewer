@@ -118,6 +118,12 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		std::optional<bool> m_LastTeamBoard;
 	};
 
+	struct CDDFileRunList
+	{
+		const char *m_pProject;
+		std::vector<CArchiveRun> m_vRuns;
+	};
+
 	struct CReplayEvent
 	{
 		int m_Tick;
@@ -180,6 +186,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	CArchiveSelection m_Archive;
 	std::optional<CArchiveSelection> m_ArchiveBehindPicker;
 	std::array<CArchiveHistory, NUM_SOURCES> m_aArchiveHistory;
+	std::optional<CDDFileRunList> m_CachedDDFileRuns;
 	std::shared_ptr<IHttpRequest> m_pLoginRequest;
 	std::string m_LoginTicket;
 	std::string m_DeviceProof;
@@ -206,6 +213,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	bool m_SaveArchiveSource = false;
 	bool m_CheckingAvailability = false;
 	bool m_DDFileAvailable = false;
+	bool m_TriedDDFileListRefresh = false;
 	bool m_OfficialDownload = false;
 	bool m_AutoCamera = true;
 	const char *m_pArchiveError = nullptr;
@@ -313,6 +321,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void FinishDeviceRenewal(const IHttpRequest &Request, int Status);
 	void UpdateLogin();
 	void CancelLogin();
+	void SetLoginTicket(std::string Ticket);
 	void AddArchiveAuthorization(IHttpRequest &Request);
 	void RenderArchivePicker(CUIRect Screen);
 	void ReturnFromArchive();
@@ -330,6 +339,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	int OtherBoardRun() const;
 	int ReadDDFileRuns(const IHttpRequest &Request);
 	std::optional<int> ReadOfficialRuns(const IHttpRequest &Request);
+	void StartPreferredArchiveRun();
 	void StartRun(int RunIndex, bool UseCache = true);
 	void FinishLocalRun(std::unique_ptr<CReplayMap> pReplayMap);
 	const CCachedDemo *FindCachedDemo() const;
