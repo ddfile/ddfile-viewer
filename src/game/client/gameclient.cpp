@@ -1116,18 +1116,13 @@ void CGameClient::ClearGameScreen()
 	Graphics()->Clear(ClearColor.r, ClearColor.g, ClearColor.b);
 }
 
-bool CGameClient::RenderReplayLoadingBackground()
+void CGameClient::RenderReplayLoadingBackground()
 {
-	if(!m_pLiveGameClient || Client()->State() != IClient::STATE_ONLINE)
-		return false;
-
 	// The replay layers are still being built. Draw the live map with its existing camera.
 	ClearGameScreen();
-	m_pLiveGameClient->m_Background.OnRender();
-	m_pLiveGameClient->m_MapLayersBackground.OnRender();
-	m_pLiveGameClient->m_MapLayersForeground.OnRender();
-	Ui()->MapScreen();
-	return true;
+	m_Background.OnRender();
+	m_MapLayersBackground.OnRender();
+	m_MapLayersForeground.OnRender();
 }
 
 void CGameClient::OnRender()
