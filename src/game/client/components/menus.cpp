@@ -1364,7 +1364,7 @@ void CMenus::Render()
 		}
 		else
 		{
-			if(auto *pViewer = GameClient()->ReplayViewer())
+			if(auto *pViewer = GameClient()->ReplayViewer(); pViewer && !Client()->DemoPlayer_IsRenderingInGame())
 				pViewer->RenderNativePlayback(*this, Screen);
 			else
 				RenderDemoPlayer(Screen, DemoPlayer());
@@ -1843,7 +1843,8 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		Box.HSplitBottom(10.0f, &Box, nullptr);
 		Row.VSplitMid(&ShowChatCheckbox, &UseSoundsCheckbox, 20.0f);
 
-		if(!m_aViewerCutPath[0] && DoButton_CheckBox(&g_Config.m_ClVideoShowChat, Localize("Show chat"), g_Config.m_ClVideoShowChat, &ShowChatCheckbox))
+		const bool SupportsVideoOverlays = !m_aViewerCutPath[0] || Client()->DemoPlayer_IsInGame();
+		if(SupportsVideoOverlays && DoButton_CheckBox(&g_Config.m_ClVideoShowChat, Localize("Show chat"), g_Config.m_ClVideoShowChat, &ShowChatCheckbox))
 			g_Config.m_ClVideoShowChat ^= 1;
 
 		if(DoButton_CheckBox(&g_Config.m_ClVideoSndEnable, Localize("Use sounds"), g_Config.m_ClVideoSndEnable, &UseSoundsCheckbox))
@@ -1853,7 +1854,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		Box.HSplitBottom(20.0f, &Box, &Row);
 		Row.VSplitMid(&Row, &ShowHudButton, 20.0f);
 
-		if((!m_aViewerCutPath[0] || Client()->DemoPlayer_IsInGame()) && DoButton_CheckBox(&g_Config.m_ClVideoShowhud, Localize("Show ingame HUD"), g_Config.m_ClVideoShowhud, &ShowHudButton))
+		if(SupportsVideoOverlays && DoButton_CheckBox(&g_Config.m_ClVideoShowhud, Localize("Show ingame HUD"), g_Config.m_ClVideoShowhud, &ShowHudButton))
 			g_Config.m_ClVideoShowhud ^= 1;
 
 		// slowdown
