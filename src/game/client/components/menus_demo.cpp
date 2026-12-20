@@ -853,20 +853,20 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 		};
 		int Position;
 		const int Count = Viewer.ReplaySeries(Position);
+		if(Count > 1 && Position)
+		{
+			char aCount[24];
+			str_format(aCount, sizeof(aCount), "%d/%d", Position, Count);
+			CUIRect Counter;
+			NameBar.VSplitRight(TextRender()->TextWidth(FontSize, aCount) + 1.0f, &NameBar, &Counter);
+			NameBar.VSplitRight(5.0f, &NameBar, nullptr);
+			Ui()->DoLabel(&Counter, aCount, FontSize, TEXTALIGN_ML);
+		}
 		char aBoard[128];
 		Viewer.FormatCurrentBoard(aBoard, sizeof(aBoard));
 		if(aBoard[0])
 		{
 			CUIRect Board;
-			if(Count > 1 && Position)
-			{
-				char aCount[24];
-				str_format(aCount, sizeof(aCount), "%d/%d", Position, Count);
-				CUIRect Counter;
-				NameBar.VSplitRight(TextRender()->TextWidth(FontSize, aCount) + 1.0f, &NameBar, &Counter);
-				NameBar.VSplitRight(5.0f, &NameBar, nullptr);
-				Ui()->DoLabel(&Counter, aCount, FontSize, TEXTALIGN_ML);
-			}
 			NameBar.VSplitRight(TextRender()->TextWidth(FontSize, aBoard) + 1.0f, &NameBar, &Board);
 			NameBar.VSplitRight(8.0f, &NameBar, nullptr);
 			static CButtonContainer s_BoardButton;
