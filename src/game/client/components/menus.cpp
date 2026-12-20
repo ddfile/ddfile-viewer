@@ -2366,8 +2366,6 @@ bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 
 bool CMenus::OnInput(const IInput::CEvent &Event)
 {
-	if(Client()->DemoPlayer_IsRenderingInGame() && (Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key == KEY_ESCAPE)
-		return Client()->DemoPlayer_RequestInGameClose();
 	if(auto *pViewer = GameClient()->ReplayViewer(); pViewer && pViewer->HandleArchiveInput(Event))
 		return true;
 	// Escape key is always handled to activate/deactivate menu
