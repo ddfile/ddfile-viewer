@@ -60,7 +60,8 @@ namespace
 constexpr const char *PLAYER_DEMOS_API = "https://ddfile.tw/api/viewer-player-demos";
 constexpr const char *VIEWER_CONNECT_API = "https://ddfile.tw/api/viewer-connect";
 constexpr const char *VIEWER_DATA = "ddfile-viewer";
-constexpr const char *VIEWER_CACHE = "demos/auto/viewer";
+constexpr const char *VIEWER_DEMOS = "demos/auto/viewer";
+constexpr const char *VIEWER_CACHE = "demos/auto/viewer/cache";
 #if defined(CONF_FAMILY_WINDOWS)
 constexpr const char *VIEWER_DEVICE = "ddfile-viewer/access";
 #endif
@@ -337,30 +338,41 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 	};
 	std::vector<CRecording> m_vMatches;
 	std::optional<std::vector<CArchiveRun>> m_Runs;
+	static constexpr int64_t UNKNOWN_TIME = std::numeric_limits<int64_t>::max();
 
-	static int64_t FinishTime(std::string_view Path, std::string_view Map)
+	static int64_t FinishTime(std::string_view Name, std::string_view Map)
 	{
-		constexpr int64_t Unknown = std::numeric_limits<int64_t>::max();
-		if(!Path.starts_with("demos/auto/race/"))
-			return Unknown;
-		Path.remove_prefix(std::string_view("demos/auto/race/").size());
-		if(!Path.starts_with(Map) || Path.size() <= Map.size() || Path[Map.size()] != '_')
-			return Unknown;
-		Path.remove_prefix(Map.size() + 1);
-		Path.remove_suffix(5); // .demo
+		Name.remove_suffix(5); // .demo
+		if(!Name.starts_with(Map) || Name.size() <= Map.size() || Name[Map.size()] != '_')
+			return UNKNOWN_TIME;
+		Name.remove_prefix(Map.size() + 1);
 		int Seconds, Millis;
-		const char *pEnd = Path.data() + Path.size();
-		const auto Whole = std::from_chars(Path.data(), pEnd, Seconds);
+		const char *pEnd = Name.data() + Name.size();
+		const auto Whole = std::from_chars(Name.data(), pEnd, Seconds);
 		if(Whole.ec != std::errc{} || Seconds < 0 || pEnd - Whole.ptr < 4 || *Whole.ptr != '.')
-			return Unknown;
+			return UNKNOWN_TIME;
 		const auto Fraction = std::from_chars(Whole.ptr + 1, Whole.ptr + 4, Millis);
 		if(Fraction.ec != std::errc{} || Whole.ptr[1] == '-' || Fraction.ptr != Whole.ptr + 4 ||
 			(Fraction.ptr != pEnd && *Fraction.ptr != '_'))
-			return Unknown;
+			return UNKNOWN_TIME;
 		return int64_t{Seconds} * 1000 + Millis;
 	}
 
-	void ReadFile(std::string Path, time_t Modified)
+	static bool IsLegacyCacheDemo(std::string_view Name)
+	{
+		constexpr std::string_view Prefix = "preview-";
+		if(!Name.starts_with(Prefix))
+			return false;
+		Name.remove_prefix(Prefix.size());
+		Name.remove_suffix(5); // .demo
+		const size_t Separator = Name.find('-');
+		const auto Digits = [](std::string_view Value) {
+			return !Value.empty() && std::ranges::all_of(Value, [](char C) { return C >= '0' && C <= '9'; });
+		};
+		return Separator != std::string_view::npos && Digits(Name.substr(0, Separator)) && Digits(Name.substr(Separator + 1));
+	}
+
+	void ReadFile(std::string Path, time_t Modified, int64_t Time)
 	{
 		CMapInfo Map;
 		const auto Previous = m_Previous.find(Path);
@@ -377,37 +389,37 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		m_Headers.emplace(Path, CHeader{Modified, Map});
 		if(str_comp(Map.m_aName, m_Map.m_aName) == 0 &&
 			(Map.m_Sha256 ? Map.m_Sha256 == m_Map.m_Sha256 : Map.m_Crc == m_Map.m_Crc))
-			m_vMatches.push_back({Path, FinishTime(Path, Map.m_aName), Modified});
+			m_vMatches.push_back({std::move(Path), Time, Modified});
 	}
 
-	void Scan(const std::string &Folder, int Depth)
+	void Scan(const char *pFolder, bool RaceDemos)
 	{
 		struct CScan
 		{
 			CLocalDemosJob &m_Job;
-			const std::string &m_Folder;
-			int m_Depth;
-		} Context{*this, Folder, Depth};
-		m_Storage.ListDirectoryInfo(IStorage::TYPE_SAVE, Folder.c_str(), [](const CFsFileInfo *pInfo, int IsDir, int, void *pUser) {
+			const char *m_pFolder;
+			bool m_RaceDemos;
+		} Context{*this, pFolder, RaceDemos};
+		m_Storage.ListDirectoryInfo(IStorage::TYPE_SAVE, pFolder, [](const CFsFileInfo *pInfo, int IsDir, int, void *pUser) {
 			auto &Scan = *static_cast<CScan *>(pUser);
 			if(Scan.m_Job.State() == IJob::STATE_ABORTED)
 				return 1;
 			const std::string_view Name = pInfo->m_pName;
-			if(Name.starts_with('.') || (!IsDir && !Name.ends_with(".demo")))
+			if(IsDir || Name.starts_with('.') || !Name.ends_with(".demo"))
 				return 0;
-			const std::string Path = Scan.m_Folder + "/" + pInfo->m_pName;
-			if(Path.size() >= IO_MAX_PATH_LENGTH || Path == VIEWER_CACHE)
+			const int64_t Time = Scan.m_RaceDemos ? FinishTime(Name, Scan.m_Job.m_Map.m_aName) : UNKNOWN_TIME;
+			if(Scan.m_RaceDemos ? Time == UNKNOWN_TIME : IsLegacyCacheDemo(Name))
 				return 0;
-			if(!IsDir)
-				Scan.m_Job.ReadFile(Path, pInfo->m_TimeModified);
-			else if(Scan.m_Depth < 16)
-				Scan.m_Job.Scan(Path, Scan.m_Depth + 1);
+			std::string Path = std::string(Scan.m_pFolder) + "/" + pInfo->m_pName;
+			if(Path.size() < IO_MAX_PATH_LENGTH)
+				Scan.m_Job.ReadFile(std::move(Path), pInfo->m_TimeModified, Time);
 			return 0; }, &Context);
 	}
 
 	void Run() override
 	{
-		Scan("demos", 0);
+		Scan("demos/auto/race", true);
+		Scan(VIEWER_DEMOS, false);
 		m_Previous.clear();
 		const auto End = m_vMatches.begin() + std::min<size_t>(m_vMatches.size(), MAX_ARCHIVE_RUNS);
 		std::partial_sort(m_vMatches.begin(), End, m_vMatches.end(), [](const CRecording &Left, const CRecording &Right) {
@@ -543,6 +555,7 @@ void CDDFileViewer::OnInit()
 {
 	for(int Type = 0; Type < NUM_NETOBJTYPES; ++Type)
 		m_Delta.SetStaticsize(Type, m_NetObjects.GetObjSize(Type));
+	Storage()->CreateFolder(VIEWER_DEMOS, IStorage::TYPE_SAVE);
 	for(const char *pFolder : {VIEWER_CACHE, VIEWER_DATA})
 	{
 		std::pair<IStorage *, const char *> Directory{Storage(), pFolder};
