@@ -78,6 +78,14 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		bool HasAim(int Id) const { return m_aExtendedCharacters[Id] && m_aExtendedCharacters[Id]->m_JumpedTotal != -1; }
 	};
 
+	enum
+	{
+		SOURCE_DDNET,
+		SOURCE_DDFILE,
+		SOURCE_LOCAL,
+		NUM_SOURCES,
+		PREFER_DDNET = NUM_SOURCES,
+	};
 	struct CArchiveRun
 	{
 		char m_aId[SHA256_MAXSTRSIZE] = "";
@@ -88,6 +96,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		bool m_SingleFinisher = false;
 		int m_Rank = -1;
 		int m_TeamRank = -1;
+		std::string m_LocalPath;
 	};
 
 	static constexpr int MAX_ARCHIVE_RUNS = 10;
@@ -158,12 +167,16 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	bool m_MenuHasOfficial = false;
 	class CUnpackDemoJob;
 	class CIndexDemoJob;
+	class CLocalDemosJob;
 	std::shared_ptr<CUnpackDemoJob> m_pUnpackJob;
 	std::shared_ptr<CIndexDemoJob> m_pIndexJob;
+	std::shared_ptr<CLocalDemosJob> m_pLocalDemosJob;
+	std::vector<CArchiveRun> m_vLocalRuns;
+	int64_t m_NextLocalScan = 0;
 	std::shared_ptr<const CDemoPlayer::CFileIndex> m_pPreparedIndex;
 	CArchiveSelection m_Archive;
 	std::optional<CArchiveSelection> m_ArchiveBehindPicker;
-	std::array<CArchiveHistory, 2> m_aArchiveHistory;
+	std::array<CArchiveHistory, NUM_SOURCES> m_aArchiveHistory;
 	std::shared_ptr<IHttpRequest> m_pLoginRequest;
 	std::string m_LoginTicket;
 	std::string m_DeviceProof;
@@ -176,6 +189,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	std::chrono::steady_clock::time_point m_NextLoginPoll;
 	int m_NextRunIndex = -1;
 	int m_NextSource = -1;
+	int m_SkippedArchiveSource = -1;
 	int m_SliceBegin = -1;
 	int m_SliceEnd = -1;
 	bool m_ArchiveOpen = false;
@@ -183,7 +197,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	bool m_ControlsVisible = true;
 	bool m_DDNetHasNoReplay = false;
 	bool m_SharedArchiveMap = false;
-	bool m_FallBackToDDNet = false;
+	bool m_TryNextSource = false;
+	std::array<bool, NUM_SOURCES> m_aTriedSources{};
 	bool m_SaveArchiveSource = false;
 	bool m_CheckingAvailability = false;
 	bool m_DDFileAvailable = false;
@@ -215,7 +230,14 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	std::unique_ptr<CReplayMap> m_pPendingReplayMap;
 	CCollision *m_pSeekCollision = nullptr;
 	int m_ReplayCheckpoint = -1;
-	int m_SeekCheckpoint = -1;
+	struct CSeekPlayer
+	{
+		int m_Checkpoint = -1;
+		std::optional<vec2> m_PreviousPosition;
+	};
+	std::array<CSeekPlayer, MAX_CLIENTS> m_aSeekPlayers;
+	bool m_SeekAnyPlayer = false;
+	int m_BestPositionPlayer = -1;
 	int m_BestPositionCheckpoint = -1;
 	enum class ESeekRace
 	{
@@ -225,7 +247,6 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		FINISHED,
 	};
 	ESeekRace m_SeekRace = ESeekRace::UNTRACKED;
-	std::optional<vec2> m_PreviousSeekPosition;
 	std::chrono::steady_clock::time_point m_PositionDeadline;
 	CSeekRegion m_SeekRegion;
 	int m_BestPositionTick = -1;
@@ -261,7 +282,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void ClearPendingReplay();
 	void CompleteArchivePlayback();
 	void ShowArchiveError(const char *pError);
-	bool TryPublicFallback();
+	bool TryArchiveFallback();
 	bool ArchiveLoading() const;
 	std::unique_ptr<CReplayMap> LoadReplayMap(CDemoPlayer &Player, const CMapInfo &MapInfo);
 	void LoadReplayMapGraphics(CReplayMap &Map);
@@ -270,12 +291,16 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	const char *ServerProject() const;
 	std::shared_ptr<IHttpRequest> PlayerDemoListRequest(const char *pProject, bool Availability);
 	void ResetMenuCheck();
+	void ResetLocalDemos();
+	void UpdateLocalDemos(int64_t Now);
 	void UpdateMenuAvailability();
 	void UpdateMenuDDFile(const char *pQuery, int64_t Now);
 	void UpdateSharedMap(int64_t Now);
 	const char *MenuArchiveProject() const;
 	void FetchArchive(bool CheckAvailability = false);
 	void SelectArchive(int Source);
+	bool HasOfficialReplay() const { return m_MenuHasOfficial && !m_DDNetHasNoReplay; }
+	int NextArchiveSource() const;
 	void StartLogin();
 	std::string ReadDeviceProof();
 	void SaveDeviceProof(std::string_view Proof);
@@ -300,7 +325,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	int OtherBoardRun() const;
 	int ReadDDFileRuns(const IHttpRequest &Request);
 	std::optional<int> ReadOfficialRuns(const IHttpRequest &Request);
-	void StartDownload(int RunIndex, bool UseCache = true);
+	void StartRun(int RunIndex, bool UseCache = true);
+	void FinishLocalRun();
 	const CCachedDemo *FindCachedDemo() const;
 	void ClearDemoCache();
 	void UseCachedDemo(const CCachedDemo &Demo);
@@ -380,8 +406,9 @@ public:
 	bool ReplaySelectorOpen() const { return m_ReplaySelectorBind != EMPTY_BIND_SLOT; }
 	bool ArchivePickerOpen() const { return m_ArchivePickerOpen; }
 	bool ShowWaitingControls() const { return m_ArchivePickerOpen && m_Archive.m_Source == 1 && m_DDFileAvailable && !m_pPlayer; }
-	bool UsingDDFile() const { return DisplayedArchive().m_Source == 1; }
-	bool CanSwitchArchive() const { return m_ArchiveOpen && !m_DDNetHasNoReplay; }
+	bool CanSwitchArchive() const { return m_ArchiveOpen && NextArchiveSource() >= 0; }
+	const char *ArchiveName() const;
+	bool IsOpeningLocalArchive() const { return m_Archive.m_Source == SOURCE_LOCAL; }
 	void SwitchArchive();
 	void FormatCurrentBoard(char *pBuffer, int BufferSize) const;
 	bool CanSwitchBoard() const { return OtherBoardRun() >= 0; }
@@ -415,6 +442,7 @@ public:
 		Close();
 		ClearDemoCache();
 		ResetMenuCheck();
+		ResetLocalDemos();
 	}
 	void OnMapLoad() override { OnReset(); }
 	void OnShutdown() override

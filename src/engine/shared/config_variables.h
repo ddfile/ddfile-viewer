@@ -13,7 +13,7 @@
 
 // client
 MACRO_CONFIG_INT(ClDdfileViewerTeamRank, cl_ddfile_viewer_teamrank, 0, 0, 1, CFGFLAG_CLIENT, "Prefer the team rank replay in the DDFile Viewer")
-MACRO_CONFIG_INT(ClDdfileViewerSource, cl_ddfile_viewer_source, 0, 0, 1, CFGFLAG_CLIENT, "Select DDNet or DDFile in the DDFile Viewer")
+MACRO_CONFIG_INT(ClDdfileViewerSource, cl_ddfile_viewer_source, 0, 0, 3, CFGFLAG_CLIENT, "Preferred Viewer source (0: automatic, 1: DDFile, 2: Local, 3: DDNet)")
 MACRO_CONFIG_INT(ClPredict, cl_predict, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Predict client movements")
 MACRO_CONFIG_INT(ClPredictDummy, cl_predict_dummy, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Predict dummy movements")
 MACRO_CONFIG_INT(ClPredictEvents, cl_predict_events, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Predict events (sounds, particles)")
