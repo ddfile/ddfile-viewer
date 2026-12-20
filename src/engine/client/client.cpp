@@ -829,12 +829,12 @@ void CClient::Disconnect()
 
 bool CClient::DummyConnected() const
 {
-	return m_DummyConnected;
+	return !m_RenderingReplayScene && m_DummyConnected;
 }
 
 bool CClient::DummyConnecting() const
 {
-	return m_DummyConnecting;
+	return !m_RenderingReplayScene && m_DummyConnecting;
 }
 
 bool CClient::DummyConnectingDelayed() const
@@ -1245,22 +1245,48 @@ const char *CClient::ErrorString() const
 	return m_aNetClient[CONN_MAIN].ErrorString();
 }
 
+CClient::CReplaySceneScope::CReplaySceneScope(CClient &Client, bool Replay) :
+	m_Client(Client),
+	m_PreviousDummy(g_Config.m_ClDummy),
+	m_PreviousLiveDummy(Client.m_ReplayLiveDummy),
+	m_PreviousReplayScene(std::exchange(Client.m_RenderingReplayScene, Replay))
+{
+	if(m_PreviousReplayScene == Replay)
+		return;
+	if(Replay)
+	{
+		// The replay has one input and snapshot stream. Live code retains its selected tee.
+		m_Client.m_ReplayLiveDummy = m_PreviousDummy;
+		g_Config.m_ClDummy = CONN_MAIN;
+	}
+	else
+		g_Config.m_ClDummy = m_Client.m_ReplayLiveDummy;
+}
+
+CClient::CReplaySceneScope::~CReplaySceneScope()
+{
+	g_Config.m_ClDummy = m_PreviousDummy;
+	m_Client.m_ReplayLiveDummy = m_PreviousLiveDummy;
+	m_Client.m_RenderingReplayScene = m_PreviousReplayScene;
+}
+
 void CClient::Render()
 {
 	if(m_ReplaySceneActive)
 	{
-		m_RenderingReplayScene = true;
-#if defined(CONF_VIDEORECORDER)
-		// In-game network updates can run more often than rendered video frames.
-		if(m_ReplayVideoReturn && IVideo::Current())
 		{
-			AdvanceDemoVideoFrame();
-			m_DemoPlayer.Update();
-			UpdateDemoIntraTimers();
-		}
+			const CReplaySceneScope Replay(*this);
+#if defined(CONF_VIDEORECORDER)
+			// In-game network updates can run more often than rendered video frames.
+			if(m_ReplayVideoReturn && IVideo::Current())
+			{
+				AdvanceDemoVideoFrame();
+				m_DemoPlayer.Update();
+				UpdateDemoIntraTimers();
+			}
 #endif
-		m_pReplayScene->OnRender();
-		m_RenderingReplayScene = false;
+			m_pReplayScene->OnRender();
+		}
 		if(m_ReplaySceneCloseRequested)
 			StopInGameDemo();
 	}
@@ -2944,14 +2970,13 @@ void CClient::Update()
 			StopInGameDemo();
 		else
 		{
-			m_RenderingReplayScene = true;
+			const CReplaySceneScope Replay(*this);
 			m_pReplayScene->OnUpdate();
 			if(!DemoPlayer_IsRenderingInGame())
 			{
 				m_DemoPlayer.Update();
 				UpdateDemoIntraTimers();
 			}
-			m_RenderingReplayScene = false;
 		}
 	}
 	else if(m_EditorActive)
@@ -4265,7 +4290,7 @@ bool CClient::DemoPlayer_IsRenderingInGame() const
 
 bool CClient::DemoPlayer_CanPlayInGame() const
 {
-	return State() == STATE_ONLINE && !DummyConnected() && !DummyConnecting() && !g_Config.m_ClDummy && !IsSixup();
+	return State() == STATE_ONLINE && !IsSixup();
 }
 
 IGameClient *CClient::DemoPlayer_FindInGameScene(const CMapInfo &Info) const
@@ -4278,8 +4303,10 @@ IGameClient *CClient::DemoPlayer_FindInGameScene(const CMapInfo &Info) const
 
 const char *CClient::DemoPlayer_PlayInGame(const char *pFilename, int StorageType, const CDemoPlayer::CFileIndex *pIndex, std::optional<int> StartTick, bool FromViewer)
 {
-	if(!DemoPlayer_CanPlayInGame() || (m_DemoPlayer.IsPlaying() && !(FromViewer && m_ReplaySceneFromViewer && !DemoPlayer_IsRenderingInGame())))
-		return "Experimental playback requires a single 0.6 connection";
+	if(!DemoPlayer_CanPlayInGame())
+		return "Experimental playback requires a 0.6 connection";
+	if(m_DemoPlayer.IsPlaying() && !(FromViewer && m_ReplaySceneFromViewer && !DemoPlayer_IsRenderingInGame()))
+		return Localize("Could not open the demo.");
 	StopInGameDemo();
 	return LoadInGameDemo(pFilename, StorageType, pIndex, StartTick, FromViewer);
 }
@@ -4302,6 +4329,7 @@ const char *CClient::LoadInGameDemo(const char *pFilename, int StorageType, cons
 			m_DemoPlayer.Stop();
 			return pError;
 		}
+		const CReplaySceneScope Replay(*this);
 		if(!m_pReplayScene)
 			m_pReplayScene = GameClient()->CreateReplayScene();
 		m_pReplayScene->SetReplayMap(std::move(pReplayMap));
@@ -4315,11 +4343,13 @@ const char *CClient::LoadInGameDemo(const char *pFilename, int StorageType, cons
 	m_ReplayServerInfo.m_MapCrc = Info.m_Crc;
 	m_ReplayServerInfo.m_MapSize = Info.m_Size;
 	m_DemoPlayer.SetListener(this);
-	m_RenderingReplayScene = true;
-	m_pReplayScene->ResetReplayScene(FromViewer, m_ReplaySceneActive);
-	m_DemoPlayer.Play();
-	const bool Started = m_DemoPlayer.IsPlaying() && (!StartTick || m_DemoPlayer.SetPos(*StartTick));
-	m_RenderingReplayScene = false;
+	bool Started;
+	{
+		const CReplaySceneScope Replay(*this);
+		m_pReplayScene->ResetReplayScene(FromViewer, m_ReplaySceneActive);
+		m_DemoPlayer.Play();
+		Started = m_DemoPlayer.IsPlaying() && (!StartTick || m_DemoPlayer.SetPos(*StartTick));
+	}
 	if(!Started || !m_DemoPlayer.IsPlaying())
 	{
 		if(!m_ReplaySceneActive)
@@ -4846,14 +4876,13 @@ void CClient::Notify(const char *pTitle, const char *pMessage)
 void CClient::OnWindowResize()
 {
 	TextRender()->OnPreWindowResize();
-	const bool RenderingReplayScene = std::exchange(m_RenderingReplayScene, false);
+	const CReplaySceneScope LiveGame(*this, false);
 	GameClient()->OnWindowResize();
 	if(m_pReplayScene)
 	{
-		m_RenderingReplayScene = true;
+		const CReplaySceneScope Replay(*this);
 		m_pReplayScene->OnWindowResize();
 	}
-	m_RenderingReplayScene = RenderingReplayScene;
 	m_pEditor->OnWindowResize();
 	TextRender()->OnWindowResize();
 }

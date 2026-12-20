@@ -67,7 +67,21 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	IEngine *m_pEngine = nullptr;
 	IFavorites *m_pFavorites = nullptr;
 	IGameClient *m_pGameClient = nullptr;
+	class CReplaySceneScope
+	{
+		CClient &m_Client;
+		const int m_PreviousDummy;
+		const int m_PreviousLiveDummy;
+		const bool m_PreviousReplayScene;
+
+	public:
+		explicit CReplaySceneScope(CClient &Client, bool Replay = true);
+		~CReplaySceneScope();
+		CReplaySceneScope(const CReplaySceneScope &) = delete;
+	};
+
 	std::unique_ptr<IGameClient> m_pReplayScene;
+	int m_ReplayLiveDummy = CONN_MAIN;
 	bool m_ReplaySceneActive = false;
 	bool m_ReplaySceneFromViewer = false;
 	bool m_ReplaySceneCloseRequested = false;
