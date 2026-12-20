@@ -831,7 +831,8 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 		else
 			str_copy(aDemoName, GameClient()->Map()->BaseName());
 		const float FontSize = ButtonbarHeight * 0.5f;
-		const auto DrawLink = [&](const CUIRect &Rect, const char *pLabel, bool Clickable, CButtonContainer &Id, bool ShowFullLabel = false) {
+		constexpr unsigned ReplayLinkButtons = BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT;
+		const auto DrawLink = [&](const CUIRect &Rect, const char *pLabel, bool Clickable, CButtonContainer &Id, unsigned Buttons = BUTTONFLAG_LEFT, bool ShowFullLabel = false) {
 			SLabelProperties Props;
 			Props.m_MaxWidth = Rect.w;
 			Props.m_EllipsisAtEnd = true;
@@ -843,13 +844,15 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 				Ui()->DoButtonLogic(&Id, -1, &Rect, 0);
 			}
 			if(!Clickable)
-				return false;
+				return 0;
 			CUIRect Underline = Rect;
 			Underline.w = std::min(Rect.w, TextRender()->TextWidth(FontSize, pLabel));
 			Underline.y += (Rect.h + FontSize) / 2.0f;
 			Underline.h = 1.0f;
 			Underline.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->HotItem() == &Id ? 0.9f : 0.45f), IGraphics::CORNER_NONE, 0.0f);
-			return !BlockPlaybackInput && !DemoPopupOpen && !Ui()->IsPopupOpen() && Ui()->DoButtonLogic(&Id, 0, &Rect, PlaybackClick);
+			if(BlockPlaybackInput || DemoPopupOpen || Ui()->IsPopupOpen())
+				return 0;
+			return Ui()->DoButtonLogic(&Id, 0, &Rect, Buttons);
 		};
 		int Position;
 		const int Count = Viewer.ReplaySeries(Position);
@@ -877,8 +880,8 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 		CUIRect Source;
 		NameBar.VSplitLeft(TextRender()->TextWidth(FontSize, pSource), &Source, &NameBar);
 		static CButtonContainer s_SourceButton;
-		if(DrawLink(Source, pSource, Viewer.CanSwitchArchive(), s_SourceButton))
-			Viewer.SwitchArchive();
+		if(const int Click = DrawLink(Source, pSource, Viewer.CanSwitchArchive(), s_SourceButton, ReplayLinkButtons))
+			Viewer.SwitchArchive(Click == 2);
 		CUIRect Separator;
 		NameBar.VSplitLeft(TextRender()->TextWidth(FontSize, ": "), &Separator, &NameBar);
 		Ui()->DoLabel(&Separator, ": ", FontSize, TEXTALIGN_ML);
@@ -886,8 +889,8 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 		CUIRect Name;
 		NameBar.VSplitLeft(std::min(NameBar.w, TextRender()->TextWidth(FontSize, pName)), &Name, nullptr);
 		static CButtonContainer s_ReplayNameButton;
-		if(DrawLink(Name, pName, Position && Count > 1, s_ReplayNameButton, pName != aDemoName))
-			Viewer.SwitchRun();
+		if(const int Click = DrawLink(Name, pName, Position && Count > 1, s_ReplayNameButton, ReplayLinkButtons, pName != aDemoName))
+			Viewer.SwitchRun(Click == 2);
 	}
 	else
 	{
