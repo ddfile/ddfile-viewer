@@ -16,6 +16,7 @@
 #include <engine/http.h>
 #include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
+#include <engine/shared/datafile.h>
 #include <engine/shared/jobs.h>
 #include <engine/shared/packer.h>
 #include <engine/storage.h>
@@ -282,10 +283,13 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		CMapInfo m_Map;
 	};
 	using CHeaders = std::map<std::string, CHeader>;
+	using CDimensions = std::map<std::string, ivec2, std::less<>>;
 	IStorage &m_Storage;
 	const CMapInfo m_Map;
+	const ivec2 m_MapDimensions;
 	CHeaders m_Previous;
 	CHeaders m_Headers;
+	CDimensions m_DimensionsByVersion;
 	CDemoPlayer m_Reader{nullptr, nullptr, false};
 	struct CRecording
 	{
@@ -343,6 +347,49 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		return Separator != std::string_view::npos && Digits(Name.substr(0, Separator)) && Digits(Name.substr(Separator + 1));
 	}
 
+	bool SameDimensions(const char *pPath, const CMapInfo &Map)
+	{
+		if(!Map.m_Size || Map.m_Size > MAX_DEMO_BYTES)
+			return false;
+		char aVersion[SHA256_MAXSTRSIZE];
+		if(Map.m_Sha256)
+			sha256_str(*Map.m_Sha256, aVersion, sizeof(aVersion));
+		else
+			str_format(aVersion, sizeof(aVersion), "%08x:%u", Map.m_Crc, Map.m_Size);
+		if(const auto It = m_DimensionsByVersion.find(aVersion); It != m_DimensionsByVersion.end())
+			return It->second == m_MapDimensions;
+
+		CDemoHeader Header;
+		CTimelineMarkers Markers;
+		CMapInfo Embedded;
+		IOHANDLE File;
+		if(!m_Reader.GetDemoInfo(&m_Storage, nullptr, pPath, IStorage::TYPE_SAVE, &Header, &Markers, &Embedded, &File))
+			return false;
+		if(Embedded.m_Size != Map.m_Size || Embedded.m_Sha256 != Map.m_Sha256 || Embedded.m_Crc != Map.m_Crc)
+		{
+			io_close(File);
+			return false;
+		}
+		CDataFileReader Reader;
+		if(!Reader.OpenMetadata(File, pPath, Map.m_Size))
+			return false;
+		int Start, Count;
+		Reader.GetType(MAPITEMTYPE_LAYER, &Start, &Count);
+		for(int Index = Start; Index < Start + Count; ++Index)
+		{
+			if(Reader.GetItemSize(Index) < (int)sizeof(CMapItemLayerTilemap_v2))
+				continue;
+			const auto *pTiles = static_cast<const CMapItemLayerTilemap_v2 *>(Reader.GetItem(Index));
+			if(pTiles->m_Layer.m_Type == LAYERTYPE_TILES && (pTiles->m_Flags & TILESLAYERFLAG_GAME))
+			{
+				const ivec2 Size(pTiles->m_Width, pTiles->m_Height);
+				m_DimensionsByVersion.emplace(aVersion, Size);
+				return Size == m_MapDimensions;
+			}
+		}
+		return false;
+	}
+
 	void ReadFile(std::string Path, time_t Modified, int64_t Time)
 	{
 		CMapInfo Map;
@@ -361,7 +408,8 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		if(str_comp(Map.m_aName, m_Map.m_aName) == 0)
 		{
 			const bool MapMatches = Map.m_Sha256 ? Map.m_Sha256 == m_Map.m_Sha256 : Map.m_Crc == m_Map.m_Crc;
-			m_vMatches.push_back({std::move(Path), Time, Modified, Map, MapMatches});
+			if(MapMatches || SameDimensions(Path.c_str(), Map))
+				m_vMatches.push_back({std::move(Path), Time, Modified, Map, MapMatches});
 		}
 	}
 
@@ -421,10 +469,12 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 	}
 
 public:
-	CLocalDemosJob(IStorage &Storage, const CMapInfo &Map, CLocalDemosJob *pPrevious) :
+	CLocalDemosJob(IStorage &Storage, const CMapInfo &Map, ivec2 MapDimensions, CLocalDemosJob *pPrevious) :
 		m_Storage(Storage),
 		m_Map(Map),
-		m_Previous(pPrevious ? std::move(pPrevious->m_Headers) : CHeaders{})
+		m_MapDimensions(MapDimensions),
+		m_Previous(pPrevious ? std::move(pPrevious->m_Headers) : CHeaders{}),
+		m_DimensionsByVersion(pPrevious ? std::move(pPrevious->m_DimensionsByVersion) : CDimensions{})
 	{
 		Abortable(true);
 	}
@@ -802,7 +852,8 @@ void CDDFileViewer::UpdateLocalDemos(int64_t Now)
 	str_copy(Map.m_aName, GameClient()->Map()->BaseName());
 	Map.m_Sha256 = GameClient()->Map()->Sha256();
 	Map.m_Crc = GameClient()->Map()->Crc();
-	m_pLocalDemosJob = std::make_shared<CLocalDemosJob>(*Storage(), Map, m_pLocalDemosJob.get());
+	const auto &Collision = *GameClient()->Collision();
+	m_pLocalDemosJob = std::make_shared<CLocalDemosJob>(*Storage(), Map, ivec2(Collision.GetWidth(), Collision.GetHeight()), m_pLocalDemosJob.get());
 	Engine()->AddJob(m_pLocalDemosJob);
 	m_NextLocalScan = Now + 5 * time_freq();
 }
@@ -882,11 +933,12 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	const bool SameSha256 = Map.m_Sha256 && *Map.m_Sha256 == GameClient()->Map()->Sha256();
 	const bool LocalArchive = m_ArchiveOpen && IsOpeningLocalArchive() && !UseVideo;
 	const bool SameVersion = Map.m_Sha256 ? SameSha256 : Map.m_Crc == GameClient()->Map()->Crc();
+	const bool AlternateLocal = LocalArchive && !SameVersion;
 	const bool RequireSameVersion = m_ArchiveOpen && !IsOpeningLocalArchive() && str_comp(m_pServerProject, "DDNet") != 0 &&
 					(m_Archive.m_Source == SOURCE_DDNET || str_comp(m_pServerProject, "auto") == 0 ||
 						(m_pArchiveProject && str_comp(m_pArchiveProject, "DDNet") == 0));
 	if(str_comp(Map.m_aName, GameClient()->Map()->BaseName()) != 0 ||
-		(RequireSameVersion && !SameVersion) || (LocalArchive && m_TryNextSource && !SameVersion && !Anchor))
+		(RequireSameVersion && !SameVersion) || (AlternateLocal && !Anchor))
 	{
 		if(pWrongMap)
 			*pWrongMap = true;
@@ -929,15 +981,20 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 		return ActivateReplay(std::move(pPlayer), std::move(pReplayMap), std::nullopt);
 	}
 
-	const auto &From = m_pNativeScene ? *m_pNativeScene->Collision() : m_pReplayMap ? m_pReplayMap->m_Collision : *GameClient()->Collision();
+	const auto &From = AlternateLocal ? *GameClient()->Collision() :
+			   m_pNativeScene ? *m_pNativeScene->Collision() :
+			   m_pReplayMap   ? m_pReplayMap->m_Collision :
+					    *GameClient()->Collision();
 	auto &To = pScene ? *pScene->Collision() : pReplayMap ? pReplayMap->m_Collision :
 								*GameClient()->Collision();
 	if(&From != &To && !SameReplaySection(From, To, Anchor->m_Position))
 	{
 		log_info("ddfile/viewer", "position search skipped: different map section");
-		if(LocalArchive && m_TryNextSource && !SameVersion)
+		if(AlternateLocal)
 		{
 			pPlayer->Stop();
+			if(pWrongMap)
+				*pWrongMap = true;
 			return Localize("The demo is for a different map.");
 		}
 		return ActivateReplay(std::move(pPlayer), std::move(pReplayMap), std::nullopt);
@@ -1614,13 +1671,29 @@ void CDDFileViewer::StartRun(int RunIndex, bool UseCache)
 void CDDFileViewer::FinishLocalRun(std::unique_ptr<CReplayMap> pReplayMap)
 {
 	const auto &Run = m_Archive.m_Runs[m_Archive.m_Index];
-	const char *pError = m_pPreparedIndex ? PlayLocal(Run.m_LocalPath.c_str(), false, m_ViewerPosition, nullptr, std::move(pReplayMap)) :
+	bool WrongMap = false;
+	const char *pError = m_pPreparedIndex ? PlayLocal(Run.m_LocalPath.c_str(), false, m_ViewerPosition, &WrongMap, std::move(pReplayMap)) :
 						Localize("Could not open the demo.");
 	if(!pError)
 	{
 		if(!m_pPendingPlayer)
 			CompleteArchivePlayback();
 		return;
+	}
+	if(WrongMap && m_ArchiveBehindPicker && m_ArchiveBehindPicker->m_Source == SOURCE_LOCAL)
+	{
+		auto &Previous = *m_ArchiveBehindPicker;
+		const auto End = Previous.m_Runs.begin() + Previous.m_Count;
+		const auto Removed = std::ranges::find(Previous.m_Runs.begin(), End, Run.m_LocalPath, &CArchiveRun::m_LocalPath);
+		if(Removed != End && Removed != Previous.m_Runs.begin() + Previous.m_Index)
+		{
+			if(Removed < Previous.m_Runs.begin() + Previous.m_Index)
+				--Previous.m_Index;
+			std::move(Removed + 1, End, Removed);
+			--Previous.m_Count;
+			ReturnFromArchive();
+			return;
+		}
 	}
 	if(m_TryNextSource && Run.m_LocalMapMatches && m_Archive.m_Count > 1)
 	{
