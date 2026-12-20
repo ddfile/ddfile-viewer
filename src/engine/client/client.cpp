@@ -3000,7 +3000,8 @@ void CClient::Update()
 #if defined(CONF_VIDEORECORDER)
 	if(m_ReplayVideoReturn && (m_ReplayVideoStopRequested || !IVideo::Current()))
 	{
-		const bool Completed = !m_ReplayVideoStopRequested && !m_DemoPlayer.IsPlaying() && m_DemoPlayer.ErrorMessage()[0] == '\0';
+		const bool Completed = m_DemoPlayer.ErrorMessage()[0] == '\0' &&
+				       (m_ReplayVideoStopRequested || !m_DemoPlayer.IsPlaying());
 		RestoreAfterInGameDemoVideo(Completed);
 	}
 	if(m_ReplayVideoRequest)
