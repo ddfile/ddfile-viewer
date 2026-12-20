@@ -175,6 +175,14 @@ void COfficialReplayCatalog::Update(IEngine &Engine)
 	}
 }
 
+void COfficialReplayCatalog::CancelRequests()
+{
+	if(m_pRequest)
+		std::exchange(m_pRequest, nullptr)->Abort();
+	if(m_pRanksRequest && !m_pRanksRequest->Done())
+		std::exchange(m_pRanksRequest, nullptr)->Abort();
+}
+
 bool COfficialReplayCatalog::HasMap(const char *pMap) const
 {
 	return m_Runs.contains(pMap);

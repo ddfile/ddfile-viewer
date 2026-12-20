@@ -174,6 +174,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	std::optional<bool> m_MenuSharedMap;
 	bool m_MenuHasDDFile = false;
 	bool m_MenuHasOfficial = false;
+	std::array<bool, 2> m_aEnabledOnlineSources{true, true};
 	class CUnpackDemoJob;
 	class CIndexDemoJob;
 	class CLocalDemosJob;
@@ -311,7 +312,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	const char *MenuArchiveProject() const;
 	void FetchArchive(bool CheckAvailability = false);
 	void SelectArchive(int Source);
-	bool HasOfficialReplay() const { return m_MenuHasOfficial && !m_DDNetHasNoReplay; }
+	static bool SourceEnabled(int Source);
+	bool HasOfficialReplay() const { return SourceEnabled(SOURCE_DDNET) && m_MenuHasOfficial && !m_DDNetHasNoReplay; }
 	int NextArchiveSource(bool Backwards) const;
 	void StartLogin();
 	std::string ReadDeviceProof();

@@ -33,6 +33,7 @@ public:
 
 	void Refresh(IHttp &Http);
 	void Update(IEngine &Engine);
+	void CancelRequests();
 	bool Loading() const { return m_pRequest || m_pParseJob; }
 	bool Available() const { return !m_Runs.empty(); }
 	bool HasMap(const char *pMap) const;
