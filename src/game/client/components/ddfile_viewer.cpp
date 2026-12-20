@@ -719,11 +719,20 @@ const char *CDDFileViewer::Open()
 	return nullptr;
 }
 
+bool CDDFileViewer::SourceEnabled(int Source)
+{
+	if(Source == SOURCE_DDNET)
+		return g_Config.m_ClDdfileViewerUseDdnet != 0;
+	if(Source == SOURCE_DDFILE)
+		return g_Config.m_ClDdfileViewerUseDdfile != 0;
+	return Source == SOURCE_LOCAL;
+}
+
 void CDDFileViewer::OpenPreferredArchive()
 {
 	const int Preference = g_Config.m_ClDdfileViewerSource;
 	int Source;
-	if(Preference == SOURCE_DDFILE && (!m_LoginTicket.empty() || !m_DeviceProof.empty()))
+	if(Preference == SOURCE_DDFILE && SourceEnabled(SOURCE_DDFILE) && (!m_LoginTicket.empty() || !m_DeviceProof.empty()))
 		Source = SOURCE_DDFILE;
 	else if(Preference == PREFER_DDNET && HasOfficialReplay())
 		Source = SOURCE_DDNET;
@@ -731,8 +740,15 @@ void CDDFileViewer::OpenPreferredArchive()
 		return;
 	else if(!m_vLocalRuns.empty())
 		Source = SOURCE_LOCAL;
+	else if(HasOfficialReplay())
+		Source = SOURCE_DDNET;
+	else if(SourceEnabled(SOURCE_DDFILE))
+		Source = SOURCE_DDFILE;
 	else
-		Source = HasOfficialReplay() ? SOURCE_DDNET : SOURCE_DDFILE;
+	{
+		Close();
+		return;
+	}
 
 	m_WaitingForLocalDemos = false;
 	SelectArchive(Source);
@@ -819,7 +835,7 @@ void CDDFileViewer::UpdateSharedMap(int64_t Now)
 
 const char *CDDFileViewer::MenuArchiveProject() const
 {
-	if(m_MenuHasDDFile &&
+	if(SourceEnabled(SOURCE_DDFILE) && m_MenuHasDDFile &&
 		(str_comp(m_pMenuResolvedProject, "DDNet") != 0 || str_comp(m_pMenuProject, "DDNet") == 0 || m_MenuSharedMap.value_or(false)))
 		return m_pMenuResolvedProject;
 	return nullptr;
@@ -869,7 +885,9 @@ void CDDFileViewer::UpdateMenuAvailability()
 		return;
 	const int64_t Now = time_get();
 	UpdateLocalDemos(Now);
-	if(!GameClient()->m_Menus.IsActive() && !m_ArchiveOpen)
+	const bool UseDDNet = SourceEnabled(SOURCE_DDNET);
+	const bool UseDDFile = SourceEnabled(SOURCE_DDFILE);
+	if((!UseDDNet && !UseDDFile) || (!GameClient()->m_Menus.IsActive() && !m_ArchiveOpen))
 		return;
 
 	const char *pProject = ServerProject();
@@ -880,11 +898,12 @@ void CDDFileViewer::UpdateMenuAvailability()
 		m_pMenuProject = pQuery;
 	}
 
-	m_OfficialCatalog.Refresh(*Http());
+	if(UseDDNet)
+		m_OfficialCatalog.Refresh(*Http());
 	const char *pMap = GameClient()->Map()->BaseName();
 	const bool NativeDDNet = str_comp(pQuery, "DDNet") == 0;
-	const bool HasOfficialMap = m_OfficialCatalog.HasMap(pMap);
-	if(!NativeDDNet && (HasOfficialMap || (m_MenuHasDDFile && str_comp(m_pMenuResolvedProject, "DDNet") == 0)))
+	const bool HasOfficialMap = UseDDNet && m_OfficialCatalog.HasMap(pMap);
+	if(!NativeDDNet && (HasOfficialMap || (UseDDFile && m_MenuHasDDFile && str_comp(m_pMenuResolvedProject, "DDNet") == 0)))
 		UpdateSharedMap(Now);
 
 	if(HasOfficialMap && (NativeDDNet || m_MenuSharedMap.value_or(false)))
@@ -909,14 +928,15 @@ void CDDFileViewer::UpdateMenuAvailability()
 
 	// An official replay is enough to show Viewer. Check DDFile only for maps
 	// without one, or when the player explicitly chooses the DDFile source.
-	if((!m_ArchiveOpen || m_Archive.m_Source == SOURCE_LOCAL) && !m_MenuHasOfficial && !m_OfficialCatalog.Loading() && !m_pMenuMapRequest && !m_pMenuRanksRequest)
+	if(UseDDFile && (!m_ArchiveOpen || m_Archive.m_Source == SOURCE_LOCAL) && !m_MenuHasOfficial &&
+		(!UseDDNet || !m_OfficialCatalog.Loading()) && !m_pMenuMapRequest && !m_pMenuRanksRequest)
 		UpdateMenuDDFile(pQuery, Now);
 }
 
 bool CDDFileViewer::ShowViewerButton() const
 {
 	return Client()->State() == IClient::STATE_ONLINE && GameClient()->Map()->IsLoaded() &&
-	       (m_ArchiveOpen || !m_vLocalRuns.empty() || m_MenuHasOfficial || MenuArchiveProject());
+	       (m_ArchiveOpen || !m_vLocalRuns.empty() || (SourceEnabled(SOURCE_DDNET) && m_MenuHasOfficial) || MenuArchiveProject());
 }
 
 const char *CDDFileViewer::ReplayName() const
@@ -1266,6 +1286,11 @@ void CDDFileViewer::CancelArchiveRequest()
 
 void CDDFileViewer::SelectArchive(int Source)
 {
+	if(!SourceEnabled(Source))
+	{
+		Close();
+		return;
+	}
 	KeepReplayBehindPicker();
 	CancelArchiveRequest();
 	m_Archive.m_Source = Source;
@@ -1321,7 +1346,7 @@ bool CDDFileViewer::TryArchiveFallback()
 		return false;
 	for(int Source : {SOURCE_LOCAL, SOURCE_DDNET, SOURCE_DDFILE})
 	{
-		if(m_aTriedSources[Source] || (Source == SOURCE_LOCAL && m_vLocalRuns.empty()) ||
+		if(!SourceEnabled(Source) || m_aTriedSources[Source] || (Source == SOURCE_LOCAL && m_vLocalRuns.empty()) ||
 			(Source == SOURCE_DDNET && !HasOfficialReplay()))
 			continue;
 		m_ArchivePickerOpen = false;
@@ -1638,7 +1663,7 @@ void CDDFileViewer::UseCachedDemo(const CCachedDemo &Demo)
 
 void CDDFileViewer::StartPreferredArchiveRun()
 {
-	if(m_Archive.m_Source == SOURCE_DDFILE && m_Archive.m_DDNetPlayerDemos)
+	if(SourceEnabled(SOURCE_DDNET) && m_Archive.m_Source == SOURCE_DDFILE && m_Archive.m_DDNetPlayerDemos)
 		m_OfficialCatalog.RequestRanks(*Http(), GameClient()->Map()->BaseName());
 	const auto Board = BoardRuns(m_Archive, m_Archive.m_TeamBoard);
 	StartRun(std::max(0, PreferredBoardRun(m_Archive, m_Archive.m_TeamBoard, Board)));
@@ -2124,6 +2149,16 @@ void CDDFileViewer::Close()
 
 void CDDFileViewer::OnUpdate()
 {
+	const std::array EnabledOnlineSources{SourceEnabled(SOURCE_DDNET), SourceEnabled(SOURCE_DDFILE)};
+	if(m_aEnabledOnlineSources != EnabledOnlineSources)
+	{
+		m_aEnabledOnlineSources = EnabledOnlineSources;
+		ResetMenuCheck();
+		if(!SourceEnabled(SOURCE_DDNET))
+			m_OfficialCatalog.CancelRequests();
+		if(m_ArchiveOpen && !m_WaitingForLocalDemos && !SourceEnabled(m_Archive.m_Source))
+			Close();
+	}
 	m_OfficialCatalog.Update(*Engine());
 	UpdateMenuAvailability();
 	if(GameClient()->m_GameConsole.IsActive())
@@ -3553,7 +3588,7 @@ int CDDFileViewer::NextArchiveSource(bool Backwards) const
 	for(int Offset = 1; Offset < NUM_SOURCES; ++Offset)
 	{
 		const int Source = (Current + (Backwards ? NUM_SOURCES - Offset : Offset)) % NUM_SOURCES;
-		if((Source == SOURCE_LOCAL && m_vLocalRuns.empty()) || (Source == SOURCE_DDNET && !HasOfficialReplay()) ||
+		if(!SourceEnabled(Source) || (Source == SOURCE_LOCAL && m_vLocalRuns.empty()) || (Source == SOURCE_DDNET && !HasOfficialReplay()) ||
 			(Source == SOURCE_DDFILE && Current == SOURCE_LOCAL && !HasOfficialReplay() && !MenuArchiveProject()))
 			continue;
 		if(Source != m_SkippedArchiveSource)
