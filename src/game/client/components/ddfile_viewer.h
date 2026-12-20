@@ -97,9 +97,14 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		int m_Count = 0;
 		int m_Index = -1;
 		int m_Source = 0;
-		std::array<int, 2> m_aLastBoardRun{-1, -1};
 		bool m_TeamBoard = false;
 		bool m_DDNetPlayerDemos = false;
+	};
+
+	struct CArchiveHistory
+	{
+		std::array<std::string, 2> m_aRunIds;
+		std::optional<bool> m_LastTeamBoard;
 	};
 
 	struct CReplayEvent
@@ -158,6 +163,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	std::shared_ptr<const CDemoPlayer::CFileIndex> m_pPreparedIndex;
 	CArchiveSelection m_Archive;
 	std::optional<CArchiveSelection> m_ArchiveBehindPicker;
+	std::array<CArchiveHistory, 2> m_aArchiveHistory;
 	std::shared_ptr<IHttpRequest> m_pLoginRequest;
 	std::string m_LoginTicket;
 	std::string m_DeviceProof;
@@ -288,6 +294,9 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		int m_Count = 0;
 	};
 	static CBoardRuns BoardRuns(const CArchiveSelection &Archive, bool Team);
+	static const char *ArchiveRunId(const CArchiveSelection &Archive, int Index);
+	int PreferredBoardRun(const CArchiveSelection &Archive, bool Team, const CBoardRuns &Board) const;
+	void RememberArchiveRun();
 	int OtherBoardRun() const;
 	int ReadDDFileRuns(const IHttpRequest &Request);
 	std::optional<int> ReadOfficialRuns(const IHttpRequest &Request);
