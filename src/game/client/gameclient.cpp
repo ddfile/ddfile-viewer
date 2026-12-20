@@ -469,7 +469,9 @@ void CGameClient::ResetReplayScene(bool FromViewer, bool KeepCamera)
 		auto &Viewer = m_pLiveGameClient->m_DDFileViewer;
 		Viewer.SetNativeScene(this);
 		const int Camera = Viewer.ArchiveCamera();
-		if(!KeepCamera && Camera >= 0 && Camera < MAX_CLIENTS)
+		if(Viewer.IsOpeningLocalArchive())
+			m_DemoSpecId = Camera >= 0 ? Camera : SPEC_FOLLOW;
+		else if(!KeepCamera && Camera >= 0 && Camera < MAX_CLIENTS)
 			m_DemoSpecId = Camera;
 	}
 }
