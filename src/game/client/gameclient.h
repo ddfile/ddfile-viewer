@@ -779,6 +779,7 @@ public:
 	void ResetReplayScene(bool FromViewer, bool KeepCamera) override;
 	void UpdateReplayViewer() override;
 	CDDFileViewer *ReplayViewer() const;
+	bool IsReplayScene() const { return m_pLiveGameClient != nullptr; }
 	int ReplayMentions() const { return (m_pLiveGameClient ? m_pLiveGameClient : this)->m_Chat.ReplayMentions(); }
 	void EndReplayScene() override;
 #if defined(CONF_VIDEORECORDER)

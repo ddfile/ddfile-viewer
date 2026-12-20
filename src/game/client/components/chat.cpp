@@ -1334,7 +1334,8 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	}
 
 	// TClient
-	GameClient()->m_Translate.AutoTranslate(CurrentLine);
+	if(!GameClient()->IsReplayScene())
+		GameClient()->m_Translate.AutoTranslate(CurrentLine);
 }
 
 void CChat::OnPrepareLines(float y)
