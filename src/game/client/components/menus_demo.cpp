@@ -111,9 +111,9 @@ void CMenus::StepDemoTick(IDemoPlayer &Player, IDemoPlayer::ETickOffset TickOffs
 
 bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGameViewer)
 {
-	if(InGameViewer)
-		UpdateColors();
 	auto *pNativeViewer = GameClient()->ReplayViewer();
+	if(InGameViewer && !pNativeViewer)
+		UpdateColors();
 	auto &Viewer = pNativeViewer ? *pNativeViewer : GameClient()->m_DDFileViewer;
 	const bool MenuActive = InGameViewer ? Viewer.ControlsVisible() : m_MenuActive;
 	const bool DemoPopupOpen = m_DemoPlayerState != DEMOPLAYER_NONE;
@@ -877,13 +877,12 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 	}
 	// demo name
 	char aDemoName[IO_MAX_PATH_LENGTH];
-	char aBuf[IO_MAX_PATH_LENGTH + 128];
+	if(pPlayer)
+		pPlayer->GetDemoName(aDemoName, sizeof(aDemoName));
+	else
+		str_copy(aDemoName, GameClient()->Map()->BaseName());
 	if(InGameViewer)
 	{
-		if(pPlayer)
-			pPlayer->GetDemoName(aDemoName, sizeof(aDemoName));
-		else
-			str_copy(aDemoName, GameClient()->Map()->BaseName());
 		const float FontSize = ButtonbarHeight * 0.5f;
 		constexpr unsigned ReplayLinkButtons = BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT;
 		const auto DrawLink = [&](const CUIRect &Rect, const char *pLabel, bool Clickable, CButtonContainer &Id, unsigned Buttons = BUTTONFLAG_LEFT, bool ShowFullLabel = false) {
@@ -948,7 +947,7 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 	}
 	else
 	{
-		pPlayer->GetDemoName(aDemoName, sizeof(aDemoName));
+		char aBuf[IO_MAX_PATH_LENGTH + 128];
 		str_format(aBuf, sizeof(aBuf), Localize("Demofile: %s"), aDemoName);
 		SLabelProperties Props;
 		Props.m_MaxWidth = NameBar.w;
