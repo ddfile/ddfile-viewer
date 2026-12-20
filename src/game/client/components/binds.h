@@ -85,6 +85,7 @@ public:
 	void GetKeyBindName(int Key, int ModifierMask, char *pBuf, size_t BufSize) const;
 
 	void SetBindingSource(const CBinds &Source) { m_pBindingSource = &Source; }
+	bool ReleaseKey(int Key, bool Execute);
 	void ClearActiveBinds() { m_vActiveBinds.clear(); }
 
 	void OnConsoleInit() override;
