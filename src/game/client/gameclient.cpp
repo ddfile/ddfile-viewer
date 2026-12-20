@@ -316,14 +316,16 @@ std::unique_ptr<IGameClient> CGameClient::CreateReplayScene()
 		&pReplay->m_Binds, &pReplay->m_Binds.m_SpecialBinds, &pReplay->m_Controls, &pReplay->m_Camera, &pReplay->m_Sounds, &pReplay->m_Particles,
 		&pReplay->m_Background, &pReplay->m_MapLayersBackground, &pReplay->m_Particles.m_RenderTrail, &pReplay->m_Items, &pReplay->m_Players,
 		&pReplay->m_MapLayersForeground, &pReplay->m_Particles.m_RenderExplosions, &pReplay->m_NamePlates,
-		&pReplay->m_Particles.m_RenderExtra, &pReplay->m_Particles.m_RenderGeneral, &pReplay->m_FreezeBars, &pReplay->m_Hud, &pReplay->m_Spectator, &pReplay->m_Scoreboard, &pReplay->m_Menus, &pReplay->m_GameConsole};
+		&pReplay->m_Particles.m_RenderExtra, &pReplay->m_Particles.m_RenderGeneral, &pReplay->m_FreezeBars, &pReplay->m_Hud, &pReplay->m_Spectator, &pReplay->m_Chat, &pReplay->m_Scoreboard, &pReplay->m_Menus, &pReplay->m_GameConsole};
 	const auto RemoveUnusedComponents = [&](CComponent *pComponent) {
 		return std::find(std::begin(apReplayComponents), std::end(apReplayComponents), pComponent) == std::end(apReplayComponents);
 	};
 	std::erase_if(pReplay->m_vpAll, RemoveUnusedComponents);
 	std::erase_if(pReplay->m_vpInput, RemoveUnusedComponents);
+	std::erase(pReplay->m_vpInput, &pReplay->m_Chat);
 	for(auto It = pReplay->m_vpAll.rbegin(); It != pReplay->m_vpAll.rend(); ++It)
-		if(*It != &pReplay->m_Menus && *It != &pReplay->m_GameConsole)
+		// The chat is read-only in replays and has no console variables to chain.
+		if(*It != &pReplay->m_Menus && *It != &pReplay->m_GameConsole && *It != &pReplay->m_Chat)
 			(*It)->OnInit();
 	// Keep the same console UI and log while executing commands in the replay context.
 	std::replace(pReplay->m_vpAll.begin(), pReplay->m_vpAll.end(), &pReplay->m_GameConsole, &m_GameConsole);
@@ -370,6 +372,7 @@ void CGameClient::ResetReplayScene(bool FromViewer, bool KeepCamera)
 		m_Camera.OnReset();
 	m_Spectator.OnReset();
 	m_Scoreboard.OnReset();
+	m_Chat.Reset();
 	m_Menus.SetActive(!Client()->DemoPlayer_IsRenderingInGame());
 	m_GameWorld.m_Core.InitSwitchers(m_Collision.m_HighestSwitchNumber);
 	LoadMapSettings();
@@ -399,6 +402,7 @@ CDDFileViewer *CGameClient::ReplayViewer() const
 void CGameClient::EndReplayScene()
 {
 	m_Menus.CloseViewerCutPopup();
+	m_Chat.Reset();
 	GameConsole().SetReplayScene(nullptr);
 	m_Binds.ClearActiveBinds();
 	if(ReplayViewer())
