@@ -618,21 +618,34 @@ const char *CDDFileViewer::Open()
 	m_pServerProject = pProject ? pProject : "auto";
 	m_DDNetHasNoReplay = false;
 	m_SharedArchiveMap = m_MenuSharedMap.value_or(false);
+	UpdateLocalDemos(time_get());
+	m_TryNextSource = true;
+	m_aTriedSources.fill(false);
+	m_ArchiveOpen = true;
+	m_WaitingForLocalDemos = true;
+	GameClient()->m_Menus.SetActive(false);
+	GameClient()->ClearLiveInputForReplay();
+	OpenPreferredArchive();
+	return nullptr;
+}
+
+void CDDFileViewer::OpenPreferredArchive()
+{
 	const int Preference = g_Config.m_ClDdfileViewerSource;
-	const int DefaultSource = !m_vLocalRuns.empty() ? SOURCE_LOCAL : HasOfficialReplay() ? SOURCE_DDNET :
-											       SOURCE_DDFILE;
-	int Source = DefaultSource;
+	int Source;
 	if(Preference == SOURCE_DDFILE && (!m_LoginTicket.empty() || !m_DeviceProof.empty()))
 		Source = SOURCE_DDFILE;
 	else if(Preference == PREFER_DDNET && HasOfficialReplay())
 		Source = SOURCE_DDNET;
-	m_TryNextSource = true;
-	m_aTriedSources.fill(false);
-	m_ArchiveOpen = true;
-	GameClient()->m_Menus.SetActive(false);
-	GameClient()->ClearLiveInputForReplay();
+	else if(!m_LocalScanReady)
+		return;
+	else if(!m_vLocalRuns.empty())
+		Source = SOURCE_LOCAL;
+	else
+		Source = HasOfficialReplay() ? SOURCE_DDNET : SOURCE_DDFILE;
+
+	m_WaitingForLocalDemos = false;
 	SelectArchive(Source);
-	return nullptr;
 }
 
 const char *CDDFileViewer::ServerProject() const
@@ -723,11 +736,16 @@ const char *CDDFileViewer::MenuArchiveProject() const
 
 void CDDFileViewer::ResetLocalDemos()
 {
-	if(m_pLocalDemosJob)
+	if(m_pLocalDemosJob && m_pLocalDemosJob->State() == IJob::STATE_DONE)
+		m_pLocalDemosJob->TakeRuns();
+	else if(m_pLocalDemosJob)
+	{
 		m_pLocalDemosJob->Abort();
-	m_pLocalDemosJob.reset();
+		m_pLocalDemosJob.reset();
+	}
 	m_vLocalRuns.clear();
 	m_NextLocalScan = 0;
+	m_LocalScanReady = false;
 }
 
 void CDDFileViewer::UpdateLocalDemos(int64_t Now)
@@ -737,9 +755,12 @@ void CDDFileViewer::UpdateLocalDemos(int64_t Now)
 	if(m_pLocalDemosJob)
 	{
 		if(auto Runs = m_pLocalDemosJob->TakeRuns())
+		{
 			m_vLocalRuns = std::move(*Runs);
+			m_LocalScanReady = true;
+		}
 	}
-	if(m_ArchiveOpen || Now < m_NextLocalScan)
+	if(m_NextLocalScan != 0 && (m_ArchiveOpen || !GameClient()->m_Menus.IsActive() || Now < m_NextLocalScan))
 		return;
 	CMapInfo Map{};
 	str_copy(Map.m_aName, GameClient()->Map()->BaseName());
@@ -752,8 +773,11 @@ void CDDFileViewer::UpdateLocalDemos(int64_t Now)
 
 void CDDFileViewer::UpdateMenuAvailability()
 {
-	if(Client()->State() != IClient::STATE_ONLINE || !GameClient()->Map()->IsLoaded() ||
-		(!GameClient()->m_Menus.IsActive() && !m_ArchiveOpen))
+	if(Client()->State() != IClient::STATE_ONLINE || !GameClient()->Map()->IsLoaded())
+		return;
+	const int64_t Now = time_get();
+	UpdateLocalDemos(Now);
+	if(!GameClient()->m_Menus.IsActive() && !m_ArchiveOpen)
 		return;
 
 	const char *pProject = ServerProject();
@@ -764,8 +788,6 @@ void CDDFileViewer::UpdateMenuAvailability()
 		m_pMenuProject = pQuery;
 	}
 
-	const int64_t Now = time_get();
-	UpdateLocalDemos(Now);
 	m_OfficialCatalog.Refresh(*Http());
 	const char *pMap = GameClient()->Map()->BaseName();
 	const bool NativeDDNet = str_comp(pQuery, "DDNet") == 0;
@@ -1181,7 +1203,7 @@ void CDDFileViewer::SelectArchive(int Source)
 
 bool CDDFileViewer::ArchiveLoading() const
 {
-	return m_pArchiveRequest || m_pUnpackJob || m_pIndexJob || m_pPendingPlayer || m_NextSource >= 0 || m_NextRunIndex >= 0;
+	return m_WaitingForLocalDemos || m_pArchiveRequest || m_pUnpackJob || m_pIndexJob || m_pPendingPlayer || m_NextSource >= 0 || m_NextRunIndex >= 0;
 }
 
 bool CDDFileViewer::TryArchiveFallback()
@@ -1940,6 +1962,7 @@ void CDDFileViewer::Close()
 	m_aArchiveHistory = {};
 	GameClient()->m_Menus.CloseViewerCutPopup();
 	m_ArchiveOpen = false;
+	m_WaitingForLocalDemos = false;
 	m_Archive.m_Count = 0;
 	m_Archive.m_Index = -1;
 	m_NextRunIndex = -1;
@@ -1980,6 +2003,11 @@ void CDDFileViewer::OnUpdate()
 	if(Client()->State() != IClient::STATE_ONLINE)
 	{
 		Close();
+		return;
+	}
+	if(m_WaitingForLocalDemos)
+	{
+		OpenPreferredArchive();
 		return;
 	}
 	if(m_NextSource >= 0)

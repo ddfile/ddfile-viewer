@@ -173,6 +173,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	std::shared_ptr<CLocalDemosJob> m_pLocalDemosJob;
 	std::vector<CArchiveRun> m_vLocalRuns;
 	int64_t m_NextLocalScan = 0;
+	bool m_LocalScanReady = false;
 	std::shared_ptr<const CDemoPlayer::CFileIndex> m_pPreparedIndex;
 	CArchiveSelection m_Archive;
 	std::optional<CArchiveSelection> m_ArchiveBehindPicker;
@@ -193,6 +194,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	int m_SliceBegin = -1;
 	int m_SliceEnd = -1;
 	bool m_ArchiveOpen = false;
+	bool m_WaitingForLocalDemos = false;
 	bool m_ArchivePickerOpen = false;
 	bool m_ControlsVisible = true;
 	bool m_DDNetHasNoReplay = false;
@@ -293,6 +295,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void ResetMenuCheck();
 	void ResetLocalDemos();
 	void UpdateLocalDemos(int64_t Now);
+	void OpenPreferredArchive();
 	void UpdateMenuAvailability();
 	void UpdateMenuDDFile(const char *pQuery, int64_t Now);
 	void UpdateSharedMap(int64_t Now);
