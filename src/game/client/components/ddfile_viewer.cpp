@@ -353,7 +353,7 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		{
 			CDemoHeader Header;
 			CTimelineMarkers Markers;
-			if(!m_Reader.GetDemoInfo(&m_Storage, Path.c_str(), IStorage::TYPE_SAVE, &Header, &Markers, &Map) ||
+			if(!m_Reader.GetDemoInfo(&m_Storage, nullptr, Path.c_str(), IStorage::TYPE_SAVE, &Header, &Markers, &Map) ||
 				str_comp(Header.m_aNetversion, GAME_NETVERSION) != 0 || bytes_be_to_uint(Header.m_aLength) == 0)
 				return;
 		}
