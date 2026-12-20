@@ -54,6 +54,7 @@ public:
 	int SnapInput(int *pData);
 	void ClampMousePos();
 	void ResetInput(int Dummy);
+	static void ResetInputActions(CNetObj_PlayerInput &Input);
 
 private:
 	static void ConKeyInputState(IConsole::IResult *pResult, void *pUserData);

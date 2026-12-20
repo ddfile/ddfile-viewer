@@ -351,9 +351,13 @@ void CGameClient::SetReplayMap(std::unique_ptr<IMap> pMap)
 void CGameClient::ClearLiveInputForReplay()
 {
 	OnRelease();
-	m_Binds.ClearActiveBinds();
-	m_Controls.ResetInput(IClient::CONN_MAIN);
-	m_Controls.m_aInputData[IClient::CONN_MAIN].m_Hook = 0;
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+	{
+		m_Controls.ResetInput(Conn);
+		m_Controls.m_aMouseOnAction[Conn] = false;
+		m_Controls.m_aMousePosOnAction[Conn] = vec2(0.0f, 0.0f);
+	}
+	CControls::ResetInputActions(m_DummyInput);
 }
 
 void CGameClient::ResetReplayScene(bool FromViewer, bool KeepCamera)
@@ -671,6 +675,9 @@ void CGameClient::OnUpdate()
 
 void CGameClient::OnInput(const IInput::CEvent &Event)
 {
+	// As in the game menu, forget released live binds without executing them.
+	if(m_pLiveGameClient && (Event.m_Flags & IInput::FLAG_RELEASE))
+		m_pLiveGameClient->m_Binds.ReleaseKey(Event.m_Key, false);
 	for(auto &pComponent : m_vpInput)
 	{
 		// Events with flag `FLAG_RELEASE` must always be forwarded to all components so keys being

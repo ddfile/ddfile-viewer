@@ -352,7 +352,6 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void StopReplayVoices();
 	const CNetObj_Character &PreviousCharacter(int Id) const;
 	vec2 CharacterPosition(int Id) const;
-	void ReleaseGameInput();
 
 public:
 	CDDFileViewer();

@@ -492,7 +492,7 @@ const char *CDDFileViewer::Open()
 	m_FallBackToDDNet = !m_DDNetHasNoReplay && PreferDDFile;
 	m_ArchiveOpen = true;
 	GameClient()->m_Menus.SetActive(false);
-	ReleaseGameInput();
+	GameClient()->ClearLiveInputForReplay();
 	SelectArchive(m_DDNetHasNoReplay || PreferDDFile ? 1 : 0);
 	return nullptr;
 }
@@ -769,7 +769,6 @@ const char *CDDFileViewer::ActivateReplay(std::unique_ptr<CDemoPlayer> pPlayer, 
 		m_SliceBegin = m_SliceEnd = -1;
 		m_ArchiveBehindPicker.reset();
 		GameClient()->m_Menus.SetActive(false);
-		ReleaseGameInput();
 		log_info("ddfile/viewer", "opened on server tick %d using the regular demo player", Client()->GameTick(0));
 		return nullptr;
 	}
@@ -841,7 +840,6 @@ const char *CDDFileViewer::ActivateReplay(std::unique_ptr<CDemoPlayer> pPlayer, 
 	ResetReplayEffects();
 	GameClient()->m_Sounds.SetViewerAudioActive(true);
 	GameClient()->m_Menus.SetActive(false);
-	ReleaseGameInput();
 	log_info("ddfile/viewer", "opened on server tick %d", Client()->GameTick(0));
 	return nullptr;
 }
@@ -1018,7 +1016,6 @@ void CDDFileViewer::ShowArchiveError(const char *pError)
 	m_pArchiveError = pError;
 	m_ArchivePickerOpen = true;
 	GameClient()->m_Menus.SetActive(false);
-	ReleaseGameInput();
 }
 
 void CDDFileViewer::AddArchiveAuthorization(IHttpRequest &Request)
@@ -1668,19 +1665,6 @@ void CDDFileViewer::CompleteArchivePlayback()
 	log_info("ddfile/viewer", "loaded archive demo from %s", m_OfficialDownload ? "ddnet.org" : "ddfile.tw");
 }
 
-void CDDFileViewer::ReleaseGameInput()
-{
-	auto &Controls = GameClient()->m_Controls;
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		Controls.ResetInput(Dummy);
-		Controls.m_aLastData[Dummy].m_Hook = 0;
-		Controls.m_aInputData[Dummy].m_Hook = 0;
-		Controls.m_aMouseOnAction[Dummy] = false;
-		Controls.m_aMousePosOnAction[Dummy] = vec2(0.0f, 0.0f);
-	}
-}
-
 void CDDFileViewer::ResetPlayback()
 {
 	if(m_pPlayer && m_pPlayer->IsPlaying())
@@ -1751,7 +1735,6 @@ void CDDFileViewer::Close()
 	Ui()->SetHotItem(nullptr);
 	Ui()->SetActiveItem(nullptr);
 	Ui()->ClearHotkeys();
-	ReleaseGameInput();
 	log_info("ddfile/viewer", "closed on server tick %d (state %d)", Client()->GameTick(0), Client()->State());
 }
 
