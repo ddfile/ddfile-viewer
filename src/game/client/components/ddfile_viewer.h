@@ -305,7 +305,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void FetchArchive(bool CheckAvailability = false);
 	void SelectArchive(int Source);
 	bool HasOfficialReplay() const { return m_MenuHasOfficial && !m_DDNetHasNoReplay; }
-	int NextArchiveSource() const;
+	int NextArchiveSource(bool Backwards) const;
 	void StartLogin();
 	std::string ReadDeviceProof();
 	void SaveDeviceProof(std::string_view Proof);
@@ -411,15 +411,15 @@ public:
 	bool ReplaySelectorOpen() const { return m_ReplaySelectorBind != EMPTY_BIND_SLOT; }
 	bool ArchivePickerOpen() const { return m_ArchivePickerOpen; }
 	bool ShowWaitingControls() const { return m_ArchivePickerOpen && m_Archive.m_Source == 1 && m_DDFileAvailable && !m_pPlayer; }
-	bool CanSwitchArchive() const { return m_ArchiveOpen && NextArchiveSource() >= 0; }
+	bool CanSwitchArchive() const { return m_ArchiveOpen && NextArchiveSource(false) >= 0; }
 	const char *ArchiveName() const;
 	bool IsOpeningLocalArchive() const { return m_Archive.m_Source == SOURCE_LOCAL; }
-	void SwitchArchive();
+	void SwitchArchive(bool Backwards);
 	void FormatCurrentBoard(char *pBuffer, int BufferSize) const;
 	bool CanSwitchBoard() const { return OtherBoardRun() >= 0; }
 	void SwitchBoard();
 	int ReplaySeries(int &Position) const;
-	void SwitchRun();
+	void SwitchRun(bool Backwards);
 	const char *Open();
 	const char *ReplayName() const;
 	bool ZoomReplay(float Value, float Min, float Max, bool Relative = true);

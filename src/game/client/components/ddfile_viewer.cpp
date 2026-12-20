@@ -3521,14 +3521,14 @@ const char *CDDFileViewer::ArchiveName() const
 										      "DDNet";
 }
 
-int CDDFileViewer::NextArchiveSource() const
+int CDDFileViewer::NextArchiveSource(bool Backwards) const
 {
 	// Skip a failed source once if there is another choice in the cycle.
 	const int Current = DisplayedArchive().m_Source;
 	int Skipped = -1;
 	for(int Offset = 1; Offset < NUM_SOURCES; ++Offset)
 	{
-		const int Source = (Current + Offset) % NUM_SOURCES;
+		const int Source = (Current + (Backwards ? NUM_SOURCES - Offset : Offset)) % NUM_SOURCES;
 		if((Source == SOURCE_LOCAL && m_vLocalRuns.empty()) || (Source == SOURCE_DDNET && !HasOfficialReplay()) ||
 			(Source == SOURCE_DDFILE && Current == SOURCE_LOCAL && !HasOfficialReplay() && !MenuArchiveProject()))
 			continue;
@@ -3539,9 +3539,9 @@ int CDDFileViewer::NextArchiveSource() const
 	return Skipped;
 }
 
-void CDDFileViewer::SwitchArchive()
+void CDDFileViewer::SwitchArchive(bool Backwards)
 {
-	const int Source = NextArchiveSource();
+	const int Source = NextArchiveSource(Backwards);
 	if(m_ArchivePickerOpen || !m_ArchiveOpen || Source < 0)
 		return;
 	m_SkippedArchiveSource = -1;
@@ -3717,7 +3717,7 @@ int CDDFileViewer::ReplaySeries(int &Position) const
 	return Board.m_Count;
 }
 
-void CDDFileViewer::SwitchRun()
+void CDDFileViewer::SwitchRun(bool Backwards)
 {
 	int Position;
 	const int Count = ReplaySeries(Position);
@@ -3726,7 +3726,8 @@ void CDDFileViewer::SwitchRun()
 	const auto Board = BoardRuns(m_Archive, m_Archive.m_TeamBoard);
 	KeepReplayBehindPicker();
 	m_ArchivePickerOpen = true;
-	m_NextRunIndex = Board.m_aIndices[Position % Count];
+	const int Step = Backwards ? -1 : 1;
+	m_NextRunIndex = Board.m_aIndices[(Position - 1 + Step + Count) % Count];
 }
 
 int CDDFileViewer::OtherBoardRun() const
