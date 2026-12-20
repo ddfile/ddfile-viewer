@@ -873,7 +873,7 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 			if(DrawLink(Board, aBoard, Viewer.CanSwitchBoard(), s_BoardButton))
 				Viewer.SwitchBoard();
 		}
-		const char *pSource = Viewer.UsingDDFile() ? "DDFile" : "DDNet";
+		const char *pSource = Viewer.ArchiveName();
 		CUIRect Source;
 		NameBar.VSplitLeft(TextRender()->TextWidth(FontSize, pSource), &Source, &NameBar);
 		static CButtonContainer s_SourceButton;
