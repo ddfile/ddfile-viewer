@@ -4212,6 +4212,16 @@ bool CClient::DemoPlayer_CanPlayInGame() const
 	return State() == STATE_ONLINE && !IsSixup();
 }
 
+bool CClient::DemoPlayer_RenderLoadingBackground()
+{
+	if(!m_RenderingReplayScene || m_State != STATE_ONLINE)
+		return false;
+
+	const CReplaySceneScope LiveGame(*this, false);
+	GameClient()->RenderReplayLoadingBackground();
+	return true;
+}
+
 IGameClient *CClient::DemoPlayer_FindInGameScene(const CMapInfo &Info) const
 {
 	const IMap *pMap = m_pReplayScene ? m_pReplayScene->Map() : nullptr;

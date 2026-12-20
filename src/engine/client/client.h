@@ -543,6 +543,7 @@ public:
 	bool DemoPlayer_RequestInGameClose() override;
 	bool DemoPlayer_IsInGame() const override { return m_ReplaySceneActive; }
 	bool DemoPlayer_IsRenderingInGame() const override;
+	bool DemoPlayer_RenderLoadingBackground() override;
 	void DemoRecorder_Start(const char *pFilename, bool WithTimestamp, int Recorder) override;
 	void DemoRecorder_Stop(int Recorder);
 	void DemoRecorder_HandleAutoStart() override;

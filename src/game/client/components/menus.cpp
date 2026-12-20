@@ -702,7 +702,9 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 
 	Ui()->MapScreen();
 
-	if(!GameClient()->RenderReplayLoadingBackground())
+	if(Client()->DemoPlayer_RenderLoadingBackground())
+		Ui()->MapScreen();
+	else
 	{
 		// Avoid rendering while loading the menu background as this would otherwise
 		// cause the regular menu background to be rendered for a few frames while

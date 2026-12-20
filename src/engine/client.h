@@ -246,6 +246,7 @@ public:
 	virtual bool DemoPlayer_RequestInGameClose() = 0;
 	virtual bool DemoPlayer_IsInGame() const = 0;
 	virtual bool DemoPlayer_IsRenderingInGame() const = 0;
+	virtual bool DemoPlayer_RenderLoadingBackground() = 0;
 #if defined(CONF_VIDEORECORDER)
 	virtual const char *DemoPlayer_Render(const char *pFilename, int StorageType, const char *pVideoName, int SpeedIndex, bool StartPaused = false) = 0;
 	virtual bool StartDemoVideo(const char *pFilename) = 0;
@@ -423,6 +424,7 @@ protected:
 public:
 	virtual std::unique_ptr<IGameClient> CreateReplayScene() = 0;
 	virtual void SetReplayMap(std::unique_ptr<IMap> pMap) = 0;
+	virtual void RenderReplayLoadingBackground() = 0;
 	virtual void ResetReplayScene(bool FromViewer, bool KeepCamera) = 0;
 	virtual void UpdateReplayViewer() = 0;
 	virtual void EndReplayScene() = 0;
