@@ -765,7 +765,7 @@ bool CMenus::RenderDemoPlayer(CUIRect MainView, IDemoPlayer *pPlayer, bool InGam
 		if(Ui()->DoButton_FontIcon(&s_SliceSaveButton, FontIcon::ARROW_UP_RIGHT_FROM_SQUARE, 0, &Button, PlaybackClick, IGraphics::CORNER_ALL, SliceEnabled) && SliceEnabled)
 		{
 			char aDemoName[IO_MAX_PATH_LENGTH];
-			if(InGameViewer)
+			if(InGameViewer && !Viewer.IsOpeningLocalArchive())
 				str_format(aDemoName, sizeof(aDemoName), "%s-cut", GameClient()->Map()->BaseName());
 			else
 				pPlayer->GetDemoName(aDemoName, sizeof(aDemoName));
