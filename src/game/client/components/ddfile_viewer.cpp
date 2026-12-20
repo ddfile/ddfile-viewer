@@ -340,22 +340,34 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 	std::optional<std::vector<CArchiveRun>> m_Runs;
 	static constexpr int64_t UNKNOWN_TIME = std::numeric_limits<int64_t>::max();
 
-	static int64_t FinishTime(std::string_view Name, std::string_view Map)
+	static int64_t FinishTime(std::string_view Name, std::string_view Map, bool RaceDemo)
 	{
 		Name.remove_suffix(5); // .demo
-		if(!Name.starts_with(Map) || Name.size() <= Map.size() || Name[Map.size()] != '_')
+		constexpr std::string_view DDFilePrefix = "ddfile_";
+		if(!RaceDemo && Name.starts_with(DDFilePrefix) && Name.substr(DDFilePrefix.size()).starts_with(Map))
+			Name.remove_prefix(DDFilePrefix.size());
+		if(!Name.starts_with(Map))
 			return UNKNOWN_TIME;
-		Name.remove_prefix(Map.size() + 1);
+		Name.remove_prefix(Map.size());
+		const bool Watch = !RaceDemo && Name.starts_with(" [");
+		if(!Watch && !Name.starts_with('_'))
+			return UNKNOWN_TIME;
+		Name.remove_prefix(Watch ? 2 : 1);
+		const int Precision = Watch ? 2 : 3;
 		int Seconds, Millis;
 		const char *pEnd = Name.data() + Name.size();
 		const auto Whole = std::from_chars(Name.data(), pEnd, Seconds);
-		if(Whole.ec != std::errc{} || Seconds < 0 || pEnd - Whole.ptr < 4 || *Whole.ptr != '.')
+		if(Whole.ec != std::errc{} || Seconds < 0 || pEnd - Whole.ptr <= Precision || *Whole.ptr != '.')
 			return UNKNOWN_TIME;
-		const auto Fraction = std::from_chars(Whole.ptr + 1, Whole.ptr + 4, Millis);
-		if(Fraction.ec != std::errc{} || Whole.ptr[1] == '-' || Fraction.ptr != Whole.ptr + 4 ||
-			(Fraction.ptr != pEnd && *Fraction.ptr != '_'))
+		const char *pFractionEnd = Whole.ptr + 1 + Precision;
+		const auto Fraction = std::from_chars(Whole.ptr + 1, pFractionEnd, Millis);
+		if(Fraction.ec != std::errc{} || Whole.ptr[1] == '-' || Fraction.ptr != pFractionEnd)
 			return UNKNOWN_TIME;
-		return int64_t{Seconds} * 1000 + Millis;
+		const std::string_view Suffix(pFractionEnd, pEnd);
+		if(Watch ? (!Suffix.starts_with(", ") || Suffix.find("] - ") == std::string_view::npos) :
+			   (!Suffix.empty() && !Suffix.starts_with('_')))
+			return UNKNOWN_TIME;
+		return int64_t{Seconds} * 1000 + Millis * (Watch ? 10 : 1);
 	}
 
 	static bool IsLegacyCacheDemo(std::string_view Name)
@@ -407,7 +419,7 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 			const std::string_view Name = pInfo->m_pName;
 			if(IsDir || Name.starts_with('.') || !Name.ends_with(".demo"))
 				return 0;
-			const int64_t Time = FinishTime(Name, Scan.m_Job.m_Map.m_aName);
+			const int64_t Time = FinishTime(Name, Scan.m_Job.m_Map.m_aName, Scan.m_RaceDemos);
 			if(Scan.m_RaceDemos ? Time == UNKNOWN_TIME : IsLegacyCacheDemo(Name))
 				return 0;
 			std::string Path = std::string(Scan.m_pFolder) + "/" + pInfo->m_pName;
