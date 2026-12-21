@@ -463,7 +463,7 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 			str_format(Run.m_aName, sizeof(Run.m_aName), "%.*s", static_cast<int>(Name.size() - 5), Name.data());
 			Run.m_LocalPath = std::move(It->m_Path);
 			Run.m_LocalMap = It->m_Map;
-			Run.m_LocalMapMatches = It->m_MapMatches;
+			Run.m_MapMatches = It->m_MapMatches;
 		}
 		m_vMatches.clear();
 	}
@@ -975,14 +975,16 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	if(str_comp(Header.m_aNetversion, GAME_NETVERSION) != 0)
 		return Localize("Viewer supports 0.6 demos.");
 	const bool SameSha256 = Map.m_Sha256 && *Map.m_Sha256 == GameClient()->Map()->Sha256();
-	const bool LocalArchive = m_ArchiveOpen && IsOpeningLocalArchive() && !UseVideo;
+	const bool Archive = m_ArchiveOpen && !UseVideo;
+	const bool LocalArchive = Archive && IsOpeningLocalArchive();
+	const bool DDFileArchive = Archive && m_Archive.m_Source == SOURCE_DDFILE;
 	const bool SameVersion = Map.m_Sha256 ? SameSha256 : Map.m_Crc == GameClient()->Map()->Crc();
-	const bool AlternateLocal = LocalArchive && !SameVersion;
-	const bool RequireSameVersion = m_ArchiveOpen && !IsOpeningLocalArchive() && str_comp(m_pServerProject, "DDNet") != 0 &&
-					(m_Archive.m_Source == SOURCE_DDNET || str_comp(m_pServerProject, "auto") == 0 ||
-						(m_pArchiveProject && str_comp(m_pArchiveProject, "DDNet") == 0));
+	const bool AlternateMap = (LocalArchive || DDFileArchive) && !SameVersion;
+	const bool RequireSameVersion = Archive && str_comp(m_pServerProject, "DDNet") != 0 &&
+					(m_Archive.m_Source == SOURCE_DDNET ||
+						(DDFileArchive && m_pArchiveProject && str_comp(m_pArchiveProject, "DDNet") == 0));
 	if(str_comp(Map.m_aName, GameClient()->Map()->BaseName()) != 0 ||
-		(RequireSameVersion && !SameVersion) || (AlternateLocal && !Anchor))
+		(RequireSameVersion && !SameVersion) || (AlternateMap && !Anchor))
 	{
 		if(pWrongMap)
 			*pWrongMap = true;
@@ -1016,8 +1018,10 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 		}
 	}
 
+	if(Archive && m_Archive.m_Index >= 0)
+		m_Archive.m_Runs[m_Archive.m_Index].m_MapMatches = SameVersion;
 	const bool ServerDemoWithoutCamera = str_comp(Header.m_aType, "server") == 0 && ArchiveCamera() < 0;
-	m_SeekAnyPlayer = IsOpeningLocalArchive() && ServerDemoWithoutCamera;
+	m_SeekAnyPlayer = (LocalArchive || AlternateMap) && ServerDemoWithoutCamera;
 	if(!Anchor || (ServerDemoWithoutCamera && !m_SeekAnyPlayer))
 	{
 		if(Anchor)
@@ -1025,7 +1029,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 		return ActivateReplay(std::move(pPlayer), std::move(pReplayMap), std::nullopt);
 	}
 
-	const auto &From = AlternateLocal ? *GameClient()->Collision() :
+	const auto &From = AlternateMap ? *GameClient()->Collision() :
 			   m_pNativeScene ? *m_pNativeScene->Collision() :
 			   m_pReplayMap   ? m_pReplayMap->m_Collision :
 					    *GameClient()->Collision();
@@ -1034,7 +1038,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	if(&From != &To && !SameReplaySection(From, To, Anchor->m_Position))
 	{
 		log_info("ddfile/viewer", "position search skipped: different map section");
-		if(AlternateLocal)
+		if(AlternateMap)
 		{
 			pPlayer->Stop();
 			if(pWrongMap)
@@ -1698,7 +1702,7 @@ void CDDFileViewer::StartRun(int RunIndex, bool UseCache)
 	if(m_Archive.m_Source == SOURCE_LOCAL)
 	{
 		Run.m_Camera = -1;
-		const bool PrepareMap = !Run.m_LocalMapMatches && !(CanUseNativePlayback() && Client()->DemoPlayer_FindInGameScene(Run.m_LocalMap));
+		const bool PrepareMap = !Run.m_MapMatches && !(CanUseNativePlayback() && Client()->DemoPlayer_FindInGameScene(Run.m_LocalMap));
 		m_pIndexJob = std::make_shared<CIndexDemoJob>(*Storage(), Run.m_LocalPath.c_str(), true, PrepareMap);
 		Engine()->AddJob(m_pIndexJob);
 		return;
@@ -1767,7 +1771,7 @@ void CDDFileViewer::FinishLocalRun(std::unique_ptr<CReplayMap> pReplayMap)
 			return;
 		}
 	}
-	if(m_TryNextSource && Run.m_LocalMapMatches && m_Archive.m_Count > 1)
+	if(m_TryNextSource && Run.m_MapMatches && m_Archive.m_Count > 1)
 	{
 		auto *pRemoved = m_Archive.m_Runs.data() + m_Archive.m_Index;
 		std::move(pRemoved + 1, m_Archive.m_Runs.data() + m_Archive.m_Count, pRemoved);
@@ -1963,6 +1967,18 @@ void CDDFileViewer::UpdateArchive()
 	FinishDownload(Status, Ready, pRequest->ResponseTooLarge());
 }
 
+bool CDDFileViewer::TryNextArchiveRun()
+{
+	if(m_Archive.m_Count <= 1 || (m_ArchiveBehindPicker && m_ArchiveBehindPicker->m_Source == m_Archive.m_Source))
+		return false;
+	auto *pRemoved = m_Archive.m_Runs.data() + m_Archive.m_Index;
+	std::move(pRemoved + 1, m_Archive.m_Runs.data() + m_Archive.m_Count, pRemoved);
+	--m_Archive.m_Count;
+	const auto Board = BoardRuns(m_Archive, m_Archive.m_TeamBoard);
+	StartRun(Board.m_Count ? Board.m_aIndices[0] : 0);
+	return true;
+}
+
 void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 {
 	if(TooLarge)
@@ -1995,16 +2011,8 @@ void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 		}
 		// A source can contain runs on multiple versions of a map. Try the
 		// next listed run when the first replay of this source cannot be used.
-		if(WrongMap && m_Archive.m_Count > 1 &&
-			(!m_ArchiveBehindPicker || m_ArchiveBehindPicker->m_Source != m_Archive.m_Source))
-		{
-			auto *pRemoved = m_Archive.m_Runs.data() + m_Archive.m_Index;
-			std::move(pRemoved + 1, m_Archive.m_Runs.data() + m_Archive.m_Count, pRemoved);
-			--m_Archive.m_Count;
-			const auto Board = BoardRuns(m_Archive, m_Archive.m_TeamBoard);
-			StartRun(Board.m_Count ? Board.m_aIndices[0] : 0);
+		if(WrongMap && TryNextArchiveRun())
 			return;
-		}
 	}
 	RemoveTemporaryDemo();
 	if(m_Archive.m_Source == 1 && (Status == 401 || Status == 409) && !m_TriedDeviceRenewal)
@@ -3050,11 +3058,15 @@ void CDDFileViewer::FindStartPosition()
 			m_Archive.m_Runs[m_Archive.m_Index].m_Camera = m_BestPositionPlayer;
 		m_SeekAnchor.reset();
 		m_pSeekCollision = nullptr;
-		if(!Matched && m_TryNextSource && IsOpeningLocalArchive() && !m_Archive.m_Runs[m_Archive.m_Index].m_LocalMapMatches)
+		if(!Matched && m_Archive.m_Index >= 0 && !m_Archive.m_Runs[m_Archive.m_Index].m_MapMatches &&
+			(m_Archive.m_Source == SOURCE_DDFILE || (m_TryNextSource && IsOpeningLocalArchive())))
 		{
 			pPlayer->Stop();
 			ReleaseReplayMap(m_pPendingReplayMap);
-			log_info("ddfile/viewer", "no matching position in the local demo for another map version");
+			log_info("ddfile/viewer", "no matching position in the demo for another map version");
+			if(m_Archive.m_Source == SOURCE_DDFILE && TryNextArchiveRun())
+				return;
+			RemoveTemporaryDemo();
 			if(!TryArchiveFallback())
 				ShowArchiveError(Localize("Could not find your position in the demo."));
 			return;
@@ -3839,7 +3851,7 @@ int CDDFileViewer::PreferredBoardRun(const CArchiveSelection &Archive, bool Team
 		return *It;
 	if(Archive.m_Source == SOURCE_LOCAL)
 	{
-		const auto Exact = std::ranges::find_if(Runs, [&](int Index) { return Archive.m_Runs[Index].m_LocalMapMatches; });
+		const auto Exact = std::ranges::find_if(Runs, [&](int Index) { return Archive.m_Runs[Index].m_MapMatches; });
 		if(Exact != Runs.end())
 			return *Exact;
 	}
