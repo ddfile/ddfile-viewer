@@ -31,6 +31,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -121,7 +122,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 
 	struct CDDFileRunList
 	{
-		const char *m_pProject;
+		std::string m_Project;
 		std::vector<CArchiveRun> m_vRuns;
 	};
 
@@ -167,7 +168,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	std::shared_ptr<IHttpRequest> m_pMenuRanksRequest;
 	std::shared_ptr<IHttpRequest> m_pMenuMapRequest;
 	const char *m_pMenuProject = nullptr;
-	const char *m_pMenuResolvedProject = nullptr;
+	std::string m_MenuResolvedProject;
 	int64_t m_MenuCheckExpiry = 0;
 	int64_t m_MenuRanksExpiry = 0;
 	int64_t m_MenuMapRetry = 0;
@@ -221,7 +222,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	bool m_AutoCamera = true;
 	const char *m_pArchiveError = nullptr;
 	const char *m_pServerProject = "auto";
-	const char *m_pArchiveProject = nullptr;
+	std::string m_ArchiveProject;
 	char m_aArchiveError[192] = "";
 	char m_aTemporaryDemo[IO_MAX_PATH_LENGTH] = "";
 	struct CCachedDemo
@@ -310,7 +311,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void UpdateMenuAvailability();
 	void UpdateMenuDDFile(const char *pQuery, int64_t Now);
 	void UpdateSharedMap(int64_t Now);
-	const char *MenuArchiveProject() const;
+	std::string_view MenuArchiveProject() const;
 	void FetchArchive(bool CheckAvailability = false);
 	void SelectArchive(int Source);
 	static bool SourceEnabled(int Source);

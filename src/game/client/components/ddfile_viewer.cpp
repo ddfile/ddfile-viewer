@@ -83,12 +83,14 @@ const char *ProjectFromCommunity(const char *pCommunityId)
 	return nullptr;
 }
 
-const char *CanonicalProject(const json_value &Value)
+std::string_view ReadArchiveProject(const json_value &Value)
 {
 	if(Value.type != json_string)
-		return nullptr;
+		return {};
 	const std::string_view Project(Value.u.string.ptr, Value.u.string.length);
-	return Project == "DDNet" ? "DDNet" : Project == "KoG" ? "KoG" : Project == "DDROCK" ? "DDROCK" : nullptr;
+	if(Project.size() > 32 || Project == "auto" || Project.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string_view::npos)
+		return {};
+	return Project;
 }
 
 bool ValidProof(std::string_view Proof)
@@ -792,7 +794,7 @@ void CDDFileViewer::ResetMenuCheck()
 	m_pMenuMapRequest.reset();
 	m_pMenuRanksRequest.reset();
 	m_pMenuProject = nullptr;
-	m_pMenuResolvedProject = nullptr;
+	m_MenuResolvedProject.clear();
 	m_MenuSharedMap.reset();
 	m_MenuMapRetry = 0;
 	m_MenuHasDDFile = false;
@@ -808,12 +810,12 @@ void CDDFileViewer::UpdateMenuDDFile(const char *pQuery, int64_t Now)
 		const auto pRequest = std::exchange(m_pMenuCheckRequest, nullptr);
 		const int Status = pRequest->State() == EHttpState::DONE ? pRequest->StatusCode() : 0;
 		const std::unique_ptr<json_value, decltype(&json_value_free)> pJson(Status == 200 ? pRequest->ResultJson() : nullptr, json_value_free);
-		const char *pResolved = pJson ? CanonicalProject((*pJson)["project"]) : nullptr;
-		const bool Valid = pResolved && (str_comp(pQuery, "auto") == 0 || str_comp(pQuery, pResolved) == 0) &&
+		const std::string_view Resolved = pJson ? ReadArchiveProject((*pJson)["project"]) : std::string_view{};
+		const bool Valid = !Resolved.empty() && (str_comp(pQuery, "auto") == 0 || Resolved == pQuery) &&
 				   (*pJson)["available"].type == json_boolean;
 		if(Valid || Status == 404)
 		{
-			m_pMenuResolvedProject = Valid ? pResolved : nullptr;
+			m_MenuResolvedProject = Valid ? Resolved : std::string_view{};
 			m_MenuHasDDFile = Valid && (*pJson)["available"].u.boolean;
 		}
 		m_MenuCheckExpiry = Now + (Valid || Status == 404 ? 30 : 5) * time_freq();
@@ -852,12 +854,12 @@ void CDDFileViewer::UpdateSharedMap(int64_t Now)
 	Http()->Run(m_pMenuMapRequest);
 }
 
-const char *CDDFileViewer::MenuArchiveProject() const
+std::string_view CDDFileViewer::MenuArchiveProject() const
 {
 	if(SourceEnabled(SOURCE_DDFILE) && m_MenuHasDDFile &&
-		(str_comp(m_pMenuResolvedProject, "DDNet") != 0 || str_comp(m_pMenuProject, "DDNet") == 0 || m_MenuSharedMap.value_or(false)))
-		return m_pMenuResolvedProject;
-	return nullptr;
+		(m_MenuResolvedProject != "DDNet" || str_comp(m_pMenuProject, "DDNet") == 0 || m_MenuSharedMap.value_or(false)))
+		return m_MenuResolvedProject;
+	return {};
 }
 
 void CDDFileViewer::ResetLocalDemos()
@@ -922,7 +924,7 @@ void CDDFileViewer::UpdateMenuAvailability()
 	const char *pMap = GameClient()->Map()->BaseName();
 	const bool NativeDDNet = str_comp(pQuery, "DDNet") == 0;
 	const bool HasOfficialMap = UseDDNet && m_OfficialCatalog.HasMap(pMap);
-	if(!NativeDDNet && (HasOfficialMap || (UseDDFile && m_MenuHasDDFile && str_comp(m_pMenuResolvedProject, "DDNet") == 0)))
+	if(!NativeDDNet && (HasOfficialMap || (UseDDFile && m_MenuHasDDFile && m_MenuResolvedProject == "DDNet")))
 		UpdateSharedMap(Now);
 
 	if(HasOfficialMap && (NativeDDNet || m_MenuSharedMap.value_or(false)))
@@ -955,7 +957,7 @@ void CDDFileViewer::UpdateMenuAvailability()
 bool CDDFileViewer::ShowViewerButton() const
 {
 	return Client()->State() == IClient::STATE_ONLINE && GameClient()->Map()->IsLoaded() &&
-	       (m_ArchiveOpen || !m_vLocalRuns.empty() || (SourceEnabled(SOURCE_DDNET) && m_MenuHasOfficial) || MenuArchiveProject());
+	       (m_ArchiveOpen || !m_vLocalRuns.empty() || (SourceEnabled(SOURCE_DDNET) && m_MenuHasOfficial) || !MenuArchiveProject().empty());
 }
 
 const char *CDDFileViewer::ReplayName() const
@@ -982,7 +984,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	const bool AlternateMap = (LocalArchive || DDFileArchive) && !SameVersion;
 	const bool RequireSameVersion = Archive && str_comp(m_pServerProject, "DDNet") != 0 &&
 					(m_Archive.m_Source == SOURCE_DDNET ||
-						(DDFileArchive && m_pArchiveProject && str_comp(m_pArchiveProject, "DDNet") == 0));
+						(DDFileArchive && m_ArchiveProject == "DDNet"));
 	if(str_comp(Map.m_aName, GameClient()->Map()->BaseName()) != 0 ||
 		(RequireSameVersion && !SameVersion) || (AlternateMap && !Anchor))
 	{
@@ -1273,8 +1275,8 @@ void CDDFileViewer::FetchArchive(bool CheckAvailability)
 	}
 	else
 	{
-		m_CheckingAvailability = CheckAvailability || m_LoginTicket.empty() || !m_pArchiveProject;
-		m_pArchiveRequest = PlayerDemoListRequest(m_pArchiveProject ? m_pArchiveProject : m_pServerProject, m_CheckingAvailability);
+		m_CheckingAvailability = CheckAvailability || m_LoginTicket.empty() || m_ArchiveProject.empty();
+		m_pArchiveRequest = PlayerDemoListRequest(m_ArchiveProject.empty() ? m_pServerProject : m_ArchiveProject.c_str(), m_CheckingAvailability);
 		if(!m_CheckingAvailability)
 			AddArchiveAuthorization(*m_pArchiveRequest);
 	}
@@ -1339,15 +1341,15 @@ void CDDFileViewer::SelectArchive(int Source)
 	if(Source == SOURCE_DDFILE)
 	{
 		m_ArchivePickerOpen = true;
-		m_pArchiveProject = MenuArchiveProject();
+		m_ArchiveProject = MenuArchiveProject();
 		// On an official DDNet server, a signed-in player can request the list directly.
-		if(!m_pArchiveProject && !m_LoginTicket.empty() && str_comp(m_pServerProject, "DDNet") == 0)
-			m_pArchiveProject = m_pServerProject;
+		if(m_ArchiveProject.empty() && !m_LoginTicket.empty() && str_comp(m_pServerProject, "DDNet") == 0)
+			m_ArchiveProject = m_pServerProject;
 		if(m_CachedDDFileRuns && !m_LoginTicket.empty() &&
-			(!m_pArchiveProject || str_comp(m_pArchiveProject, m_CachedDDFileRuns->m_pProject) == 0))
+			(m_ArchiveProject.empty() || m_ArchiveProject == m_CachedDDFileRuns->m_Project))
 		{
-			m_pArchiveProject = m_CachedDDFileRuns->m_pProject;
-			m_Archive.m_DDNetPlayerDemos = str_comp(m_pArchiveProject, "DDNet") == 0;
+			m_ArchiveProject = m_CachedDDFileRuns->m_Project;
+			m_Archive.m_DDNetPlayerDemos = m_ArchiveProject == "DDNet";
 			m_Archive.m_Count = m_CachedDDFileRuns->m_vRuns.size();
 			std::ranges::copy(m_CachedDDFileRuns->m_vRuns, m_Archive.m_Runs.begin());
 			m_DDFileAvailable = true;
@@ -1458,7 +1460,7 @@ void CDDFileViewer::SaveDeviceProof(std::string_view Proof)
 
 bool CDDFileViewer::StartDeviceRenewal(int RunIndex)
 {
-	if(!m_pArchiveProject || m_TriedDeviceRenewal || !ValidProof(m_DeviceProof))
+	if(m_ArchiveProject.empty() || m_TriedDeviceRenewal || !ValidProof(m_DeviceProof))
 		return false;
 	m_TriedDeviceRenewal = true;
 	m_RenewingDevice = true;
@@ -1467,7 +1469,7 @@ bool CDDFileViewer::StartDeviceRenewal(int RunIndex)
 	m_pArchiveError = nullptr;
 	m_ArchivePickerOpen = true;
 	char aBody[128];
-	str_format(aBody, sizeof(aBody), "{\"device\":\"%s\",\"project\":\"%s\"}", m_DeviceProof.c_str(), m_pArchiveProject);
+	str_format(aBody, sizeof(aBody), "{\"device\":\"%s\",\"project\":\"%s\"}", m_DeviceProof.c_str(), m_ArchiveProject.c_str());
 	m_pArchiveRequest = HttpPostJson(VIEWER_CONNECT_API, aBody);
 	m_pArchiveRequest->MaxResponseSize(4096);
 	m_pArchiveRequest->Timeout(CTimeout{4000, 12000, 0, 0});
@@ -1514,7 +1516,7 @@ void CDDFileViewer::FinishDeviceRenewal(const IHttpRequest &Request, int Status)
 		return;
 	if(Status == 403)
 	{
-		str_format(m_aArchiveError, sizeof(m_aArchiveError), Localize("These demos require %s access on DDFile."), m_pArchiveProject);
+		str_format(m_aArchiveError, sizeof(m_aArchiveError), Localize("These demos require %s access on DDFile."), m_ArchiveProject.c_str());
 		m_pArchiveError = m_aArchiveError;
 	}
 	else
@@ -1523,7 +1525,7 @@ void CDDFileViewer::FinishDeviceRenewal(const IHttpRequest &Request, int Status)
 
 void CDDFileViewer::StartLogin()
 {
-	if(m_aLoginProof[0] || !m_pArchiveProject || !m_DDFileAvailable)
+	if(m_aLoginProof[0] || m_ArchiveProject.empty() || !m_DDFileAvailable)
 		return;
 	SHA256_DIGEST Random;
 	secure_random_fill(Random.data, sizeof(Random.data));
@@ -1533,9 +1535,9 @@ void CDDFileViewer::StartLogin()
 	str_copy(m_aLoginCode, aChallenge);
 	char aUrl[256];
 #if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_ANDROID)
-	str_format(aUrl, sizeof(aUrl), "%s?request=%s&project=%s&remember=1", VIEWER_CONNECT_API, aChallenge, m_pArchiveProject);
+	str_format(aUrl, sizeof(aUrl), "%s?request=%s&project=%s&remember=1", VIEWER_CONNECT_API, aChallenge, m_ArchiveProject.c_str());
 #else
-	str_format(aUrl, sizeof(aUrl), "%s?request=%s&project=%s", VIEWER_CONNECT_API, aChallenge, m_pArchiveProject);
+	str_format(aUrl, sizeof(aUrl), "%s?request=%s&project=%s", VIEWER_CONNECT_API, aChallenge, m_ArchiveProject.c_str());
 #endif
 	m_pArchiveError = nullptr;
 	if(!Client()->ViewLink(aUrl))
@@ -1612,12 +1614,12 @@ int CDDFileViewer::ReadDDFileRuns(const IHttpRequest &Request)
 		return 0;
 	const json_value &Map = (*pJson)["map"];
 	const json_value &Runs = (*pJson)["runs"];
-	const char *pProject = CanonicalProject((*pJson)["project"]);
+	const std::string_view Project = ReadArchiveProject((*pJson)["project"]);
 	if(Map.type != json_string || std::string_view(Map.u.string.ptr, Map.u.string.length) != GameClient()->Map()->BaseName() ||
-		Runs.type != json_array || !pProject || (m_pArchiveProject && str_comp(pProject, m_pArchiveProject) != 0))
+		Runs.type != json_array || Project.empty() || (!m_ArchiveProject.empty() && Project != m_ArchiveProject))
 		return 0;
-	m_pArchiveProject = pProject;
-	m_Archive.m_DDNetPlayerDemos = str_comp(pProject, "DDNet") == 0;
+	m_ArchiveProject = Project;
+	m_Archive.m_DDNetPlayerDemos = Project == "DDNet";
 
 	int Count = 0;
 	for(unsigned i = 0; i < Runs.u.array.length && Count < (int)m_Archive.m_Runs.size(); ++i)
@@ -1720,7 +1722,7 @@ void CDDFileViewer::StartRun(int RunIndex, bool UseCache)
 	{
 		char aMap[MAX_MAP_LENGTH * 3 + 1];
 		EscapeUrl(aMap, GameClient()->Map()->BaseName());
-		str_format(aUrl, sizeof(aUrl), "%s?map=%s&project=%s&run=%s", PLAYER_DEMOS_API, aMap, m_pArchiveProject, Run.m_aId);
+		str_format(aUrl, sizeof(aUrl), "%s?map=%s&project=%s&run=%s", PLAYER_DEMOS_API, aMap, m_ArchiveProject.c_str(), Run.m_aId);
 	}
 	m_DemoCacheKey = aUrl;
 	if(!m_OfficialDownload)
@@ -1868,23 +1870,23 @@ void CDDFileViewer::UpdateArchive()
 	if(std::exchange(m_CheckingAvailability, false))
 	{
 		const std::unique_ptr<json_value, decltype(&json_value_free)> pJson(Status == 200 ? pRequest->ResultJson() : nullptr, json_value_free);
-		const char *pProject = pJson ? CanonicalProject((*pJson)["project"]) : nullptr;
-		const char *pQuery = m_pArchiveProject ? m_pArchiveProject : m_pServerProject;
-		const bool Valid = pProject && (str_comp(pQuery, "auto") == 0 || str_comp(pQuery, pProject) == 0) &&
+		const std::string_view Project = pJson ? ReadArchiveProject((*pJson)["project"]) : std::string_view{};
+		const char *pQuery = m_ArchiveProject.empty() ? m_pServerProject : m_ArchiveProject.c_str();
+		const bool Valid = !Project.empty() && (str_comp(pQuery, "auto") == 0 || Project == pQuery) &&
 				   (*pJson)["available"].type == json_boolean;
 		m_DDFileAvailable = Valid && (*pJson)["available"].u.boolean;
-		if(!m_pArchiveProject && m_SharedArchiveMap && !m_DDFileAvailable && (Valid || Status == 404) &&
-			str_comp(Valid ? pProject : pQuery, "DDNet") != 0)
+		if(m_ArchiveProject.empty() && m_SharedArchiveMap && !m_DDFileAvailable && (Valid || Status == 404) &&
+			(Valid ? Project : std::string_view(pQuery)) != "DDNet")
 		{
 			// Keep the server project's own archive rules. The same map can
 			// also have independently published recordings under DDNet.
-			m_pArchiveProject = "DDNet";
+			m_ArchiveProject = "DDNet";
 			FetchArchive(true);
 			return;
 		}
 		if(Valid)
 		{
-			m_pArchiveProject = pProject;
+			m_ArchiveProject = Project;
 			m_pArchiveError = m_DDFileAvailable ? nullptr : Localize("DDFile has no player demos for this map.");
 			if(m_DDFileAvailable && !m_LoginTicket.empty())
 			{
@@ -1931,7 +1933,7 @@ void CDDFileViewer::UpdateArchive()
 					ShowArchiveError(Localize("DDFile has no player demos for this map."));
 				return;
 			}
-			m_CachedDDFileRuns = CDDFileRunList{m_pArchiveProject, {m_Archive.m_Runs.begin(), m_Archive.m_Runs.begin() + m_Archive.m_Count}};
+			m_CachedDDFileRuns = CDDFileRunList{m_ArchiveProject, {m_Archive.m_Runs.begin(), m_Archive.m_Runs.begin() + m_Archive.m_Count}};
 		}
 		if(m_Archive.m_Count > 0)
 		{
@@ -2037,7 +2039,7 @@ void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 	{
 		m_CachedDDFileRuns.reset();
 		str_format(m_aArchiveError, sizeof(m_aArchiveError), Localize("These demos require %s access on DDFile."),
-			m_pArchiveProject ? m_pArchiveProject : m_pServerProject);
+			m_ArchiveProject.empty() ? m_pServerProject : m_ArchiveProject.c_str());
 		pError = m_aArchiveError;
 	}
 	else if(m_Archive.m_Source == 1 && Status == 409)
@@ -3619,7 +3621,7 @@ int CDDFileViewer::NextArchiveSource(bool Backwards) const
 	{
 		const int Source = (Current + (Backwards ? NUM_SOURCES - Offset : Offset)) % NUM_SOURCES;
 		if(!SourceEnabled(Source) || (Source == SOURCE_LOCAL && m_vLocalRuns.empty()) || (Source == SOURCE_DDNET && !HasOfficialReplay()) ||
-			(Source == SOURCE_DDFILE && Current == SOURCE_LOCAL && !HasOfficialReplay() && !MenuArchiveProject()))
+			(Source == SOURCE_DDFILE && Current == SOURCE_LOCAL && !HasOfficialReplay() && MenuArchiveProject().empty()))
 			continue;
 		if(Source != m_SkippedArchiveSource)
 			return Source;
