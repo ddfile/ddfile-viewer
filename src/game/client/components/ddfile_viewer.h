@@ -99,7 +99,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		int m_TeamRank = -1;
 		std::string m_LocalPath;
 		CMapInfo m_LocalMap{};
-		bool m_LocalMapMatches = true;
+		bool m_MapMatches = true;
 	};
 
 	static constexpr int MAX_ARCHIVE_RUNS = 10;
@@ -295,6 +295,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void CompleteArchivePlayback();
 	void ShowArchiveError(const char *pError);
 	bool TryArchiveFallback();
+	bool TryNextArchiveRun();
 	bool ArchiveLoading() const;
 	static std::unique_ptr<CReplayMap> LoadReplayMap(IStorage &Storage, CDemoPlayer &Player, const CMapInfo &MapInfo);
 	void LoadReplayMapGraphics(CReplayMap &Map);
