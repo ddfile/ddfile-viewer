@@ -34,6 +34,8 @@ Keep the playback and Viewer changes together when applying the patch. When reso
 
 ## Keep the DDFile source working
 
+The patch already includes the DDFile API client and sign-in flow.
+
 Keep **DDFile** visible in the source switcher and leave `cl_ddfile_viewer_use_ddfile` enabled by default. Players can turn it off in **Settings → DDNet → Demo**. Reuse the ported sign-in flow so the player approves access on DDFile and the service can enforce the rules for each project.
 
 The client uses `https://ddfile.tw` for this source.
