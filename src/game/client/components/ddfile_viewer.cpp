@@ -585,9 +585,9 @@ struct CDDFileViewer::CReplayMap
 		Params.m_RenderText = g_Config.m_ClTextEntities;
 		Params.m_Center = Center;
 		Params.m_Zoom = Zoom;
-		Params.m_TileAndQuadBuffering = true;
 		Params.m_RenderTileBorder = true;
 		m_Envelope.SetRecordedTime(Time);
+		m_Envelope.Update();
 		(Type == RENDERTYPE_FOREGROUND ? m_Foreground : m_Background).Render(Params);
 	}
 };
@@ -1227,9 +1227,9 @@ void CDDFileViewer::LoadReplayMapGraphics(CReplayMap &Map)
 	Map.m_Images.LoadBackground(&Map.m_Layers, Map.m_pMap.get(), true);
 	Map.m_Envelope = CEnvelopeState(Map.m_pMap.get(), false);
 	Map.m_Background.OnInit(Graphics(), TextRender(), RenderMap());
-	Map.m_Background.Load(RENDERTYPE_BACKGROUND, &Map.m_Layers, &Map.m_Images, &Map.m_Envelope, std::nullopt);
+	Map.m_Background.Load(RENDERTYPE_BACKGROUND, &Map.m_Layers, &Map.m_Images, &Map.m_Envelope, std::nullopt, true);
 	Map.m_Foreground.OnInit(Graphics(), TextRender(), RenderMap());
-	Map.m_Foreground.Load(RENDERTYPE_FOREGROUND, &Map.m_Layers, &Map.m_Images, &Map.m_Envelope, std::nullopt);
+	Map.m_Foreground.Load(RENDERTYPE_FOREGROUND, &Map.m_Layers, &Map.m_Images, &Map.m_Envelope, std::nullopt, true);
 	log_info("ddfile/viewer", "using the map embedded in the replay");
 }
 
