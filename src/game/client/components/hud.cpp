@@ -2,11 +2,6 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "hud.h"
 
-#include "binds.h"
-#include "camera.h"
-#include "controls.h"
-#include "voting.h"
-
 #include <base/color.h>
 #include <base/time.h>
 
@@ -19,7 +14,10 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/camera.h>
+#include <game/client/components/controls.h>
 #include <game/client/components/scoreboard.h>
+#include <game/client/components/voting.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/layers.h>
@@ -1570,7 +1568,7 @@ void CHud::RenderSpectatorHud()
 	if(!g_Config.m_ClShowhudSpectator)
 		return;
 
-	const int Id = GameClient()->m_MultiViewActivated ? CSpectator::MULTI_VIEW : GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+	const int Id = GameClient()->m_MultiView.IsActivated() ? CSpectator::MULTI_VIEW : GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
 	const char *pName = in_range(Id, 0, MAX_CLIENTS - 1) ? GameClient()->m_aClients[Id].m_aName : nullptr;
 	RenderSpectatorHud(Id, pName);
 
@@ -1781,7 +1779,7 @@ void CHud::OnRender()
 			if(SpectatorId != SPEC_FREEVIEW &&
 				GameClient()->m_Snap.m_aCharacters[SpectatorId].m_HasExtendedData &&
 				g_Config.m_ClShowhudDDRace &&
-				(!GameClient()->m_MultiViewActivated || GameClient()->m_MultiViewShowHud) &&
+				(!GameClient()->m_MultiView.IsActivated() || GameClient()->m_MultiView.ShowHud()) &&
 				GameClient()->m_GameInfo.m_HudDDRace)
 			{
 				PlayerStateBottom = std::max(PlayerStateBottom, RenderPlayerState(SpectatorId));

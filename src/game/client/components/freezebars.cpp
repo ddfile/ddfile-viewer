@@ -10,7 +10,23 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 	if(!GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
 		return;
 
-	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	// only show the freeze bar once the server confirmed the freeze, so mispredicted freezes are not shown
+	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_FreezeEnd <= 0)
+	{
+		return;
+	}
+
+	// the freeze ticks of predicted characters are in predicted time, so compare them against the tick they were predicted to
+	int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	if(GameClient()->m_aClients[ClientId].m_IsPredictedLocal)
+	{
+		Tick = Client()->PredGameTick(g_Config.m_ClDummy);
+	}
+	else if(GameClient()->m_aClients[ClientId].m_IsPredicted)
+	{
+		Tick = Client()->GetPredictionTick();
+	}
+
 	RenderFreezeBar(GameClient()->m_aClients[ClientId].m_RenderPos, Tick, pCharacter->m_FreezeStart, pCharacter->m_FreezeEnd, pCharacter->m_IsInFreeze, GameClient()->IsOtherTeam(ClientId));
 }
 
