@@ -21,7 +21,7 @@
 
 namespace
 {
-constexpr float CHAT_WHEEL_SCROLL_UNIT = 40.0f;
+	constexpr float CHAT_WHEEL_SCROLL_UNIT = 40.0f;
 }
 
 float CChatScroll::LineHeight(const CChat &Chat, int LineIndex, int OffsetType, float FontSize, float RealMsgPaddingY)
@@ -175,7 +175,6 @@ std::string CChatScroll::BuildPlainTextLine(CChat &Chat, int LineIndex)
 	}
 
 	bool TextHiddenByStreamer = false;
-	std::string VisibleTextStorage;
 	const char *pText = Line.m_aText;
 	if(g_Config.m_ClStreamerMode && Line.m_ClientId == CChat::SERVER_MSG)
 	{
@@ -194,11 +193,6 @@ std::string CChatScroll::BuildPlainTextLine(CChat &Chat, int LineIndex)
 			TextHiddenByStreamer = true;
 			pText = "Team successfully saved by ***. Use '/load *** *** ***' to continue";
 		}
-	}
-	else
-	{
-		VisibleTextStorage = pClient->m_ChatMedia.BuildVisibleMessageText(Line.m_Media, pText, false);
-		pText = VisibleTextStorage.c_str();
 	}
 
 	const CColoredParts ColoredParts(pText, Line.m_ClientId == CChat::CLIENT_MSG);
@@ -288,8 +282,7 @@ void CChatScroll::MeasureHeights(CChat &Chat, float TextBegin, float FontSize, f
 				pText = "Team successfully saved by ***. Use '/load *** *** ***' to continue";
 		}
 
-		std::string VisibleTextStorage = pClient->m_ChatMedia.BuildVisibleMessageText(Line.m_Media, pText, false);
-		pText = VisibleTextStorage.c_str();
+		const bool TextHiddenByStreamer = pText != Line.m_aText;
 		const CColoredParts ColoredParts(pText, Line.m_ClientId == CChat::CLIENT_MSG);
 		pText = ColoredParts.Text();
 
@@ -297,7 +290,7 @@ void CChatScroll::MeasureHeights(CChat &Chat, float TextBegin, float FontSize, f
 		const char *pTranslatedText = nullptr;
 		if(Line.m_pTranslateResponse != nullptr && Line.m_pTranslateResponse->m_Shown && Line.m_pTranslateResponse->m_Text[0])
 		{
-			if(pText != Line.m_aText)
+			if(TextHiddenByStreamer)
 				pTranslatedError = TCLocalize("Translated text hidden due to streamer mode");
 			else if(Line.m_pTranslateResponse->m_Error)
 				pTranslatedError = Line.m_pTranslateResponse->m_Text;
@@ -347,11 +340,7 @@ void CChatScroll::MeasureHeights(CChat &Chat, float TextBegin, float FontSize, f
 		else
 			pTextRender->TextEx(&AppendCursor, pText);
 
-		const float TextHeight = AppendCursor.Height();
-		float TotalHeight = TextHeight + RealMsgPaddingY;
-		const float MaxPreviewHeight = (IsScoreBoardOpen ? 56.0f : 70.0f) * 0.9f;
-		pClient->m_ChatMedia.PrepareLineLayout(Line.m_Media, OffsetType, LineWidth, MaxPreviewHeight, FontSize, TextHeight, TotalHeight);
-		Line.m_aYOffset[OffsetType] = TotalHeight;
+		Line.m_aYOffset[OffsetType] = AppendCursor.Height() + RealMsgPaddingY;
 	}
 }
 
@@ -430,7 +419,7 @@ void CChatScroll::NoteLineHover(SActionFrame &Frame, CChat &Chat, int ArrayIndex
 	if(!g_Config.m_BcChatMessageActions)
 		return;
 	const bool InsideLine = !Frame.m_MouseOverMenu && InteractionActive && Chat.m_Mode != CChat::MODE_NONE && !Chat.m_ScrollbarDragging &&
-		Frame.m_MousePos.x >= X && Frame.m_MousePos.x <= X + LineW && Frame.m_MousePos.y >= LineRenderY && Frame.m_MousePos.y <= LineRenderY + LineH;
+				Frame.m_MousePos.x >= X && Frame.m_MousePos.x <= X + LineW && Frame.m_MousePos.y >= LineRenderY && Frame.m_MousePos.y <= LineRenderY + LineH;
 	if(InsideLine)
 		Frame.m_HotLineIndex = ArrayIndex;
 }
@@ -491,10 +480,15 @@ void CChatScroll::EndActions(CChat &Chat, SActionFrame &Frame, float ModuleAlpha
 			const CChat::CLine &Line = Chat.m_aLines[Chat.m_ActionLineIndex];
 			if(Line.m_ClientId >= 0 && Line.m_ClientId < MAX_CLIENTS)
 			{
-				char aBuf[MAX_CHAT_LENGTH];
-				str_format(aBuf, sizeof(aBuf), "%s: ", pClient->m_aClients[Line.m_ClientId].m_aName);
-				Chat.m_Input.Set(aBuf);
-				Chat.m_Input.SetCursorOffset(str_length(aBuf));
+				char aPrefix[MAX_NAME_LENGTH + 2];
+				str_format(aPrefix, sizeof(aPrefix), "%s: ", pClient->m_aClients[Line.m_ClientId].m_aName);
+				const size_t PrefixLength = str_length(aPrefix);
+				if(!str_startswith(Chat.m_Input.GetString(), aPrefix) && Chat.m_Input.GetLength() + PrefixLength < Chat.m_Input.GetMaxSize())
+				{
+					const size_t CursorOffset = Chat.m_Input.GetCursorOffset();
+					Chat.m_Input.Insert(aPrefix, 0);
+					Chat.m_Input.SetCursorOffset(PrefixLength + CursorOffset);
+				}
 			}
 			Chat.m_ActionLineIndex = -1;
 		}

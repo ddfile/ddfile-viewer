@@ -20,10 +20,12 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/bestclient/bestclient.h> // bestclient
 #include <game/client/components/bestclient/corner_indicator.h> // bestclient
 #include <game/client/components/bestclient/cursor_trail.h> // bestclient
 #include <game/client/components/bestclient/gradient.h> // bestclient
 #include <game/client/components/bestclient/hud_extras.h> // bestclient
+#include <game/client/components/bestclient/hud_modules.h> // bestclient
 #include <game/client/components/scoreboard.h>
 #include <game/client/components/skins.h>
 #include <game/client/gameclient.h>
@@ -65,6 +67,11 @@ namespace
 	int FrozenHudExpandDir()
 	{
 		return std::clamp(g_Config.m_TcFrozenHudExpandDir, (int)FROZEN_HUD_EXPAND_RIGHT, (int)FROZEN_HUD_EXPAND_CENTER);
+	}
+
+	float RoundMovementValue(float Value)
+	{
+		return std::round(Value * 100.0f) / 100.0f;
 	}
 	// bestclient
 }
@@ -113,7 +120,7 @@ void CHud::ResetHudContainers()
 void CHud::OnWindowResize()
 {
 	ResetHudContainers();
-	m_LastFpsWidth = -1.0f;
+	m_LastFpsFontSize = -1.0f; // bestclient
 	m_PracticeLine1Width = -1.0f;
 	m_PracticeLine2Width = -1.0f;
 }
@@ -132,7 +139,7 @@ void CHud::OnReset()
 	m_FreezeInfoInitialized = false;
 	m_CachedFreezeSkinRevision = 0;
 	m_LastFps = -1;
-	m_LastFpsWidth = -1.0f;
+	m_LastFpsFontSize = -1.0f; // bestclient
 	m_PracticeLine1Width = -1.0f;
 	m_PracticeLine2Width = -1.0f;
 	m_LastMovementInfoTick = -1;
@@ -169,6 +176,13 @@ void CHud::OnInit()
 void CHud::RenderGameTimer(const CNetObj_GameInfo &GameInfo, int Tick, int TickSpeed)
 {
 	// bestclient
+	if(GameClient()->m_Training.Active())
+	{
+		GameClient()->m_Training.RenderTimer();
+		return;
+	}
+	// bestclient
+	// bestclient
 	const bool MusicPlayerOccupiesTimerSlot = g_Config.m_BcMusicPlayer != 0 && !(g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer);
 	if(MusicPlayerOccupiesTimerSlot)
 		return;
@@ -197,7 +211,8 @@ void CHud::RenderGameTimer(const CNetObj_GameInfo &GameInfo, int Tick, int TickS
 			Time = ((int64_t)Tick - GameInfo.m_RoundStartTick) / TickSpeed;
 		}
 
-		str_time(Time * 100, ETimeFormat::DAYS, aBuf, sizeof(aBuf));
+		GameClient()->m_FastPractice.ApplyRaceTime(Time); // bestclient
+		str_time((int64_t)Time * 100, ETimeFormat::DAYS, aBuf, sizeof(aBuf));
 		float FontSize = 10.0f;
 		static float s_TextWidthM = TextRender()->TextWidth(FontSize, "00:00", -1, -1.0f);
 		static float s_TextWidthH = TextRender()->TextWidth(FontSize, "00:00:00", -1, -1.0f);
@@ -218,6 +233,10 @@ void CHud::RenderGameTimer(const CNetObj_GameInfo &GameInfo, int Tick, int TickS
 
 void CHud::RenderPauseNotification()
 {
+	// bestclient
+	if(GameClient()->m_Training.Active())
+		return;
+	// bestclient
 	if(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED &&
 		!(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
 	{
@@ -355,13 +374,11 @@ void CHud::RenderScoreHud(bool ForcePreview)
 						NameTextSize,
 						pName);
 
-					CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+					CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Id); // bestclient
+					TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
+					TeeInfo.m_EnchantmentPreview = true; // bestclient
 					TeeInfo.m_Size = ScoreSingleBoxHeight;
-					const CAnimState *pIdleState = CAnimState::GetIdle();
-					vec2 OffsetToMid;
-					CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
-					const vec2 TeeRenderPos(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f + OffsetToMid.y);
-					RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeRenderPos);
+					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f));
 				}
 			}
 		}
@@ -468,13 +485,11 @@ void CHud::RenderScoreHud(bool ForcePreview)
 					NameTextSize,
 					pName);
 
-				CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+				CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Id); // bestclient
+				TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
+				TeeInfo.m_EnchantmentPreview = true; // bestclient
 				TeeInfo.m_Size = ScoreSingleBoxHeight;
-				const CAnimState *pIdleState = CAnimState::GetIdle();
-				vec2 OffsetToMid;
-				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
-				const vec2 TeeRenderPos(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f + OffsetToMid.y);
-				RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeRenderPos);
+				RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f));
 			}
 		}
 
@@ -546,44 +561,7 @@ void CHud::RenderWarmupTimer()
 
 void CHud::RenderTextInfo()
 {
-	int Showfps = g_Config.m_ClShowfps;
-#if defined(CONF_VIDEORECORDER)
-	if(IVideo::Current())
-		Showfps = 0;
-#endif
-	if(Showfps)
-	{
-		char aBuf[16];
-		// bestclient
-		const int FramesPerSecond = GameClient()->m_BestClient.HudFramesPerSecond(Client()->FrameTimeAverage());
-		// bestclient
-		str_format(aBuf, sizeof(aBuf), "%d", FramesPerSecond);
-
-		if(FramesPerSecond != m_LastFps || m_Width != m_LastFpsWidth || !m_FPSTextContainerIndex.Valid())
-		{
-			m_LastFps = FramesPerSecond;
-			m_LastFpsWidth = m_Width;
-			const float TextW = TextRender()->TextWidth(12.0f, aBuf, -1, -1.0f);
-
-			CTextCursor Cursor;
-			Cursor.SetPosition(vec2(m_Width - 10 - TextW, 5));
-			Cursor.m_FontSize = 12.0f;
-			if(m_FPSTextContainerIndex.Valid())
-				TextRender()->RecreateTextContainerSoft(m_FPSTextContainerIndex, &Cursor, aBuf);
-			else
-				TextRender()->CreateTextContainer(m_FPSTextContainerIndex, &Cursor, aBuf);
-		}
-		if(m_FPSTextContainerIndex.Valid())
-		{
-			TextRender()->RenderTextContainer(m_FPSTextContainerIndex, TextRender()->DefaultTextColor(), TextRender()->DefaultTextOutlineColor());
-		}
-	}
-	if(g_Config.m_ClShowpred && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-	{
-		char aBuf[64];
-		str_format(aBuf, sizeof(aBuf), "%d", Client()->GetPredictionTime());
-		TextRender()->Text(m_Width - 10 - TextRender()->TextWidth(12, aBuf, -1, -1.0f), Showfps ? 20 : 5, 12, aBuf, -1.0f);
-	}
+	CHudModules::RenderCounters(*this); // bestclient
 
 	// bestclient
 	if(GameClient()->m_FastPractice.Enabled())
@@ -611,16 +589,16 @@ void CHud::RenderTextInfo()
 		float OffsetY = 3.0f;
 
 		int PlayerId = GameClient()->m_Snap.m_LocalClientId;
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-			PlayerId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+		if(GameClient()->ViewSpecInfo().m_Active) // bestclient
+			PlayerId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 
-		if(g_Config.m_ClShowhudDDRace && GameClient()->m_Snap.m_aCharacters[PlayerId].m_HasExtendedData && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+		if(g_Config.m_ClShowhudDDRace && PlayerId >= 0 && GameClient()->ViewCharacter(PlayerId).m_HasExtendedData && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 			OffsetY += 50.0f;
-		else if(g_Config.m_ClShowhudHealthAmmo && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+		else if(g_Config.m_ClShowhudHealthAmmo && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 			OffsetY += 27.0f;
 
 		vec2 Pos;
-		if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW)
+		if(PlayerId < 0 || GameClient()->ViewSpecInfo().m_SpectatorId == SPEC_FREEVIEW) // bestclient
 			Pos = vec2(GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy].x, GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy].y);
 		else
 			Pos = GameClient()->m_aClients[PlayerId].m_RenderPos;
@@ -631,23 +609,23 @@ void CHud::RenderTextInfo()
 		OffsetY += TextHeight;
 		str_format(aBuf, sizeof(aBuf), "Y: %.2f", Pos.y / 32.0f);
 		TextRender()->Text(4, OffsetY, FontSize, aBuf, -1.0f);
-		if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+		if(PlayerId >= 0 && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 		{
 			OffsetY += TextHeight;
 			str_format(aBuf, sizeof(aBuf), "Angle: %d", GameClient()->m_aClients[PlayerId].m_RenderCur.m_Angle);
 			TextRender()->Text(4.0f, OffsetY, FontSize, aBuf, -1.0f);
 
 			OffsetY += TextHeight;
-			str_format(aBuf, sizeof(aBuf), "VelY: %.2f", GameClient()->m_Snap.m_aCharacters[PlayerId].m_Cur.m_VelY / 256.0f * 50.0f / 32.0f);
+			str_format(aBuf, sizeof(aBuf), "VelY: %.2f", GameClient()->ViewCharacter(PlayerId).m_Cur.m_VelY / 256.0f * 50.0f / 32.0f); // bestclient
 			TextRender()->Text(4.0f, OffsetY, FontSize, aBuf, -1.0f);
 
 			OffsetY += TextHeight;
 
-			str_format(aBuf, sizeof(aBuf), "VelX: %.2f", GameClient()->m_Snap.m_aCharacters[PlayerId].m_Cur.m_VelX / 256.0f * 50.0f / 32.0f);
+			str_format(aBuf, sizeof(aBuf), "VelX: %.2f", GameClient()->ViewCharacter(PlayerId).m_Cur.m_VelX / 256.0f * 50.0f / 32.0f); // bestclient
 			TextRender()->Text(4.0f, OffsetY, FontSize, aBuf, -1.0f);
 		}
 	}
-	if(g_Config.m_TcRenderCursorSpec && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW)
+	if(g_Config.m_TcRenderCursorSpec && GameClient()->ViewSpecInfo().m_SpectatorId == SPEC_FREEVIEW) // bestclient
 	{
 		int CurWeapon = 1;
 		Graphics()->SetColor(1.f, 1.f, 1.f, g_Config.m_TcRenderCursorSpecAlpha / 100.0f);
@@ -741,7 +719,7 @@ void CHud::RenderWeaponCursor(int Weapon, vec2 Position, float Alpha, bool ShowT
 		return;
 
 	if(ShowTrail)
-		GameClient()->m_CursorTrail.Render(Position, Scale, Alpha, Weapon, m_HudQuadContainerIndex, m_aCursorOffset);
+		GameClient()->m_CursorTrail.Render(Position, Scale, Alpha, GameClient()->m_GameSkin.m_aSpriteWeaponCursors[Weapon], m_HudQuadContainerIndex, m_aCursorOffset[Weapon]);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 	Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[Weapon]);
 	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[Weapon], Position.x, Position.y, Scale, Scale);
@@ -997,17 +975,14 @@ float CHud::RenderPlayerState(const CNetObj_Character &Player, const CNetObj_DDN
 		if(JumpsOffsetY > 0)
 		{
 			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjump);
-			Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_AirjumpOffset, AvailableJumpsToDisplay, 0, JumpsOffsetY);
-			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjumpEmpty);
-			Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_AirjumpEmptyOffset + AvailableJumpsToDisplay, TotalJumpsToDisplay - AvailableJumpsToDisplay, 0, JumpsOffsetY);
+			Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_AirjumpOffset, AvailableJumpsToDisplay, 0.0f, JumpsOffsetY);
 		}
-		else
+		if(TotalJumpsToDisplay > AvailableJumpsToDisplay)
 		{
-			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjump);
-			Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_AirjumpOffset, AvailableJumpsToDisplay);
 			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjumpEmpty);
-			Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_AirjumpEmptyOffset + AvailableJumpsToDisplay, TotalJumpsToDisplay - AvailableJumpsToDisplay);
+			Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_AirjumpEmptyOffset + AvailableJumpsToDisplay, TotalJumpsToDisplay - AvailableJumpsToDisplay, 0.0f, JumpsOffsetY);
 		}
+		// bestclient
 	}
 
 	float x = 5 + 12;
@@ -1033,7 +1008,7 @@ float CHud::RenderPlayerState(const CNetObj_Character &Player, const CNetObj_DDN
 			Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpritePickupWeapons[Weapon]);
 			Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aWeaponOffset[Weapon], x, y);
 			Graphics()->QuadsSetRotation(0);
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha); // bestclient
 			x += aWeaponWidth[Weapon];
 		}
 		if(Character.m_aWeapons[WEAPON_NINJA].m_Got)
@@ -1042,7 +1017,10 @@ float CHud::RenderPlayerState(const CNetObj_Character &Player, const CNetObj_DDN
 			const float NinjaProgress = std::clamp<int64_t>((int64_t)Character.m_Ninja.m_ActivationTick + Max - Tick, 0, Max) / (float)Max;
 			if(NinjaProgress > 0.0f && HasDisplayInfo)
 			{
-				RenderNinjaBarPos(x, y - 12, 6.f, 24.f, NinjaProgress);
+				// bestclient
+				RenderNinjaBarPos(x, y - 12, 6.f, 24.f, NinjaProgress, Alpha);
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
+				// bestclient
 			}
 		}
 	}
@@ -1554,7 +1532,8 @@ inline float CHud::GetMovementInformationBoxHeight() const
 	// bestclient
 	const bool ShowCheckpoint = g_Config.m_BcShowCorrectCheckpoint != 0;
 	// bestclient
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW || (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId >= 0 && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < MAX_CLIENTS && GameClient()->m_aClients[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId].m_SpecCharPresent)))
+	const int Id = GameClient()->ViewSpecInfo().m_Active ? GameClient()->ViewSpecInfo().m_SpectatorId : SPEC_FREEVIEW; // bestclient
+	if(GameClient()->ViewSpecInfo().m_Active && (Id == SPEC_FREEVIEW || (in_range(Id, MAX_CLIENTS - 1) && !GameClient()->m_FastPractice.IsPracticeParticipant(Id) && GameClient()->m_aClients[Id].m_SpecCharPresent))) // bestclient
 	{
 		float BoxHeight = g_Config.m_ClShowhudPlayerPosition ? 3.0f * MOVEMENT_INFORMATION_LINE_HEIGHT + 2.0f : 0.0f;
 		// bestclient
@@ -1595,7 +1574,7 @@ void CHud::UpdateMovementInformationTextContainer(STextContainerIndex &TextConta
 	if(!AllowUpdate && TextContainer.Valid())
 		return;
 
-	Value = std::round(Value * 100.0f) / 100.0f; // Round to 2dp
+	Value = RoundMovementValue(Value); // bestclient
 	if(TextContainer.Valid() && PrevValue == Value)
 		return;
 	PrevValue = Value;
@@ -1621,20 +1600,23 @@ void CHud::RenderMovementInformationTextContainer(STextContainerIndex &TextConta
 
 CHud::CMovementInformation CHud::GetMovementInformation(int ClientId, int Conn) const
 {
+	if(ClientId != SPEC_FREEVIEW && (ClientId < 0 || ClientId >= MAX_CLIENTS)) // bestclient
+		return {}; // bestclient
+
 	CMovementInformation Out;
 	if(ClientId == SPEC_FREEVIEW)
 	{
 		Out.m_Pos = GameClient()->m_Camera.m_Center / 32.0f;
 	}
-	else if(GameClient()->m_aClients[ClientId].m_SpecCharPresent)
+	else if(!GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) && GameClient()->m_aClients[ClientId].m_SpecCharPresent) // bestclient
 	{
 		Out.m_Pos = GameClient()->m_aClients[ClientId].m_SpecChar / 32.0f;
 	}
 	else
 	{
-		const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev;
-		const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-		const float IntraTick = Client()->IntraGameTick(Conn);
+		const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(ClientId).m_Prev; // bestclient
+		const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(ClientId).m_Cur;
+		const float IntraTick = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? Client()->PredIntraGameTick(Conn) : Client()->IntraGameTick(Conn); // bestclient
 
 		return CalculateMovementInformation(*pPrevChar, *pCurChar, IntraTick,
 			GameClient()->m_Players.GetPlayerTargetAngle(pPrevChar, pCurChar, ClientId, IntraTick), Client()->GameTickSpeed(), GameClient()->m_aTuning[Conn]);
@@ -1685,6 +1667,11 @@ void CHud::RenderMovementInformation(bool ForcePreview)
 	const CUIRect Rect = GetMovementInformationRect(ForcePreview);
 	if(Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return;
+	const auto Layout = HudLayout::Get(HudLayout::MODULE_MOVEMENT_INFO, m_Width, m_Height);
+	const float Scale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
+	const float ModuleAlpha = HudLayout::AlphaFactor(HudLayout::MODULE_MOVEMENT_INFO);
+	// bestclient
+
 	const int ClientId = GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
 	const bool PosOnly = !ForcePreview && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_SpecCharPresent));
 	// bestclient
@@ -1702,9 +1689,9 @@ void CHud::RenderMovementInformation(bool ForcePreview)
 	{
 		int DummyClientId = -1;
 
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+		if(GameClient()->ViewSpecInfo().m_Active) // bestclient
 		{
-			const int SpectId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+			const int SpectId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 
 			if(SpectId == GameClient()->m_aLocalIds[0])
 			{
@@ -1991,7 +1978,7 @@ void CHud::RenderLocalTime(bool ForcePreview, std::optional<bool> ScoreboardActi
 	// bestclient
 	if(!HudLayout::IsEnabled(HudLayout::MODULE_LOCAL_TIME))
 		return;
-	if(!ForcePreview && !g_Config.m_ClShowLocalTimeAlways && !(ScoreboardActive ? *ScoreboardActive : GameClient()->m_Scoreboard.IsActive()))
+	if(!ForcePreview && !g_Config.m_BcWatermark && !g_Config.m_ClShowLocalTimeAlways && !(ScoreboardActive ? *ScoreboardActive : GameClient()->m_Scoreboard.IsActive()))
 		return;
 
 	const CUIRect Rect = GetLocalTimeRect(ForcePreview, ScoreboardActive);
@@ -2016,23 +2003,23 @@ void CHud::RenderLocalTime(bool ForcePreview, std::optional<bool> ScoreboardActi
 // bestclient
 CUIRect CHud::GetLocalTimeRect(bool ForcePreview, std::optional<bool> ScoreboardActive) const
 {
-	if(!HudLayout::IsEnabled(HudLayout::MODULE_LOCAL_TIME))
+	if((g_Config.m_BcWatermark && g_Config.m_BcWatermarkShowTime) || !HudLayout::IsEnabled(HudLayout::MODULE_LOCAL_TIME))
 		return {0.0f, 0.0f, 0.0f, 0.0f};
-	if(!ForcePreview && !g_Config.m_ClShowLocalTimeAlways && !(ScoreboardActive ? *ScoreboardActive : GameClient()->m_Scoreboard.IsActive()))
+	if(!ForcePreview && !g_Config.m_BcWatermark && !g_Config.m_ClShowLocalTimeAlways && !(ScoreboardActive ? *ScoreboardActive : GameClient()->m_Scoreboard.IsActive()))
 		return {0.0f, 0.0f, 0.0f, 0.0f};
 
 	const auto Layout = HudLayout::Get(HudLayout::MODULE_LOCAL_TIME, m_Width, m_Height);
 	const float Scale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
 	const bool HasOverride = HudLayout::HasPositionOverride(HudLayout::MODULE_LOCAL_TIME);
-	const float x = HasOverride ? Layout.m_X : (m_Width / 7.0f) * 3.0f;
-	const float y = HasOverride ? Layout.m_Y : 0.0f;
+	const float X = HasOverride ? Layout.m_X : (m_Width / 7.0f) * 3.0f;
+	const float Y = HasOverride ? Layout.m_Y : 0.0f;
 	const bool Seconds = g_Config.m_TcShowLocalTimeSeconds;
 	char aTimeStr[16];
 	str_timestamp_format(aTimeStr, sizeof(aTimeStr), Seconds ? "%H:%M.%S" : "%H:%M");
 	const float FontSize = 5.0f * Scale;
 	const float Padding = 5.0f * Scale;
 	const float Width = std::round(TextRender()->TextBoundingBox(FontSize, aTimeStr).m_W);
-	return PushHudRectFromMusicPlayer(GameClient(), {x - Width - Padding * 3.0f, y, Width + Padding * 2.0f, 12.5f * Scale}, m_Width, m_Height, ForcePreview);
+	return PushHudRectFromMusicPlayer(GameClient(), {X - Width - Padding * 3.0f, Y, Width + Padding * 2.0f, 12.5f * Scale}, m_Width, m_Height, ForcePreview);
 }
 // bestclient
 
@@ -2042,8 +2029,8 @@ CUIRect CHud::GetMovementInformationRect(bool ForcePreview) const
 	if(!HudLayout::IsEnabled(HudLayout::MODULE_MOVEMENT_INFO))
 		return {0.0f, 0.0f, 0.0f, 0.0f};
 
-	const int ClientId = GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
-	const bool PosOnly = !ForcePreview && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_SpecCharPresent));
+	const int ClientId = GameClient()->ViewSpecInfo().m_Active ? GameClient()->ViewSpecInfo().m_SpectatorId : GameClient()->m_Snap.m_LocalClientId; // bestclient
+	const bool PosOnly = !ForcePreview && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) && GameClient()->m_aClients[ClientId].m_SpecCharPresent)); // bestclient
 	const bool ShowCheckpoint = g_Config.m_BcShowCorrectCheckpoint != 0;
 	if(!ForcePreview && !g_Config.m_ClShowhudPlayerPosition && (PosOnly || (!g_Config.m_ClShowhudPlayerSpeed && !g_Config.m_ClShowhudPlayerAngle)) && !ShowCheckpoint)
 		return {0.0f, 0.0f, 0.0f, 0.0f};
@@ -2094,10 +2081,10 @@ void CHud::GetFrozenTeamCounts(int &NumInTeam, int &NumFrozen, int &LocalTeamId,
 	LocalTeamId = 0;
 	if(pNumUnfreezing)
 		*pNumUnfreezing = 0;
-	if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId >= 0)
+	if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->ViewSpecInfo().m_SpectatorId >= 0) // bestclient
 	{
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active == 1 && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != -1)
-			LocalTeamId = GameClient()->m_Teams.Team(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId);
+		if(GameClient()->ViewSpecInfo().m_Active == 1 && GameClient()->ViewSpecInfo().m_SpectatorId != -1) // bestclient
+			LocalTeamId = GameClient()->m_Teams.Team(GameClient()->ViewSpecInfo().m_SpectatorId); // bestclient
 		else
 			LocalTeamId = GameClient()->m_Teams.Team(GameClient()->m_Snap.m_LocalClientId);
 	}
@@ -2108,7 +2095,7 @@ void CHud::GetFrozenTeamCounts(int &NumInTeam, int &NumFrozen, int &LocalTeamId,
 		if(GameClient()->m_Teams.Team(i) == LocalTeamId)
 		{
 			NumInTeam++;
-			if(GameClient()->m_aClients[i].m_FreezeEnd > 0 || GameClient()->m_aClients[i].m_DeepFrozen)
+			if(GameClient()->ViewFrozen(i)) // bestclient
 			{
 				NumFrozen++;
 				if(pNumUnfreezing && !GameClient()->m_aClients[i].m_RegularPredicted.m_IsInFreeze)
@@ -2281,8 +2268,8 @@ void CHud::RenderFrozenHud(bool ForcePreview)
 			if(!PreviewTee && GameClient()->m_Teams.Team(i) != LocalTeamId)
 				continue;
 
-			bool Frozen = PreviewTee ? (i < NumFrozen) : (GameClient()->m_aClients[i].m_FreezeEnd > 0 || GameClient()->m_aClients[i].m_DeepFrozen);
-			CTeeRenderInfo TeeInfo = GameClient()->m_aClients[PreviewTee ? PreviewClientId : i].m_RenderInfo;
+			bool Frozen = PreviewTee ? (i < NumFrozen) : (GameClient()->ViewFrozen(i)); // bestclient
+			CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(PreviewTee ? PreviewClientId : i); // bestclient
 			if(Frozen && !g_Config.m_TcShowFrozenHudSkins)
 				TeeInfo = FreezeInfo;
 			if(Overflow && Frozen && OverflowIndex == 0)
@@ -2324,20 +2311,22 @@ void CHud::OnNewSnapshot()
 		return;
 
 	int ClientId = -1;
-	if(GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
+	if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->ViewLocalCharacter() && !GameClient()->ViewSpecInfo().m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER)) // bestclient
 		ClientId = GameClient()->m_Snap.m_LocalClientId;
-	else if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-		ClientId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+	else if(GameClient()->ViewSpecInfo().m_Active) // bestclient
+		ClientId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 
 	if(ClientId == -1)
 		return;
 
-	const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev;
-	const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-	const float IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
-	CCharacter *pChar = GameClient()->m_PredictedWorld.GetCharacterById(ClientId);
-	m_SpeedChange.Update(*pPrevChar, *pCurChar, IntraTick, pChar && pChar->IsGrounded());
-}
+	const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(ClientId).m_Prev; // bestclient
+	const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(ClientId).m_Cur;
+	const float IntraTick = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy); // bestclient
+	ivec2 Vel = mix(ivec2(pPrevChar->m_VelX, pPrevChar->m_VelY), ivec2(pCurChar->m_VelX, pCurChar->m_VelY), IntraTick);
+
+	CCharacter *pChar = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_FastPractice.PracticeWorld().GetCharacterById(ClientId) : GameClient()->m_PredictedWorld.GetCharacterById(ClientId); // bestclient
+	if(pChar && pChar->IsGrounded())
+		Vel.y = 0;
 
 void CHud::CSpeedChange::Update(const CNetObj_Character &Previous, const CNetObj_Character &Current, float IntraTick, bool Grounded)
 {
@@ -2430,6 +2419,8 @@ void CHud::RenderReplayMentions(float PlayerStateBottom)
 
 void CHud::OnRender()
 {
+	m_WatermarkRect = {}; // bestclient
+	m_CountersRendered = false; // bestclient
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
@@ -2464,13 +2455,13 @@ void CHud::OnRender()
 		}
 		// bestclient
 
-		if(GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
+		if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->ViewLocalCharacter() && !GameClient()->ViewSpecInfo().m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER)) // bestclient
 		{
 			if(g_Config.m_ClShowhudHealthAmmo)
 			{
-				PlayerStateBottom = RenderAmmoHealthAndArmor(GameClient()->m_Snap.m_pLocalCharacter);
+				PlayerStateBottom = RenderAmmoHealthAndArmor(GameClient()->ViewLocalCharacter());
 			}
-			if(GameClient()->m_Snap.m_aCharacters[GameClient()->m_Snap.m_LocalClientId].m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace)
+			if(!HudEditorActive && GameClient()->ViewCharacter(GameClient()->m_Snap.m_LocalClientId).m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace) // bestclient
 			{
 				PlayerStateBottom = std::max(PlayerStateBottom, RenderPlayerState(GameClient()->m_Snap.m_LocalClientId));
 			}
@@ -2482,15 +2473,15 @@ void CHud::OnRender()
 			// bestclient
 			RenderDDRaceEffects();
 		}
-		else if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+		else if(GameClient()->ViewSpecInfo().m_Active) // bestclient
 		{
-			int SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+			int SpectatorId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 			if(SpectatorId != SPEC_FREEVIEW && g_Config.m_ClShowhudHealthAmmo)
 			{
-				PlayerStateBottom = RenderAmmoHealthAndArmor(&GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur);
+				PlayerStateBottom = RenderAmmoHealthAndArmor(&GameClient()->ViewCharacter(SpectatorId).m_Cur);
 			}
-			if(SpectatorId != SPEC_FREEVIEW &&
-				GameClient()->m_Snap.m_aCharacters[SpectatorId].m_HasExtendedData &&
+			if(!HudEditorActive && SpectatorId != SPEC_FREEVIEW && // bestclient
+				GameClient()->ViewCharacter(SpectatorId).m_HasExtendedData && // bestclient
 				g_Config.m_ClShowhudDDRace &&
 				(!GameClient()->m_MultiViewActivated || GameClient()->m_MultiViewShowHud) &&
 				GameClient()->m_GameInfo.m_HudDDRace)
@@ -2596,6 +2587,10 @@ void CHud::OnMessage(int MsgType, void *pRawMsg)
 
 void CHud::RenderDDRaceEffects()
 {
+	// bestclient
+	if(GameClient()->m_FastPractice.Active())
+		return;
+	// bestclient
 	if(m_DDRaceTime)
 	{
 		char aBuf[64];

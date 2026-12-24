@@ -335,7 +335,7 @@ void CTClient::SpecId(int ClientId)
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->ViewSpecInfo().m_Active) // bestclient
 	{
 		GameClient()->m_Spectator.Spectate(ClientId);
 		return;
@@ -781,7 +781,7 @@ void CTClient::RenderMiniVoteHud(bool Preview)
 	const float Scale = View.h / 35.0f;
 	const float ModuleAlpha = HudLayout::AlphaFactor(HudLayout::MODULE_VOTES);
 	const int Corners = HudLayout::BackgroundCorners(IGraphics::CORNER_ALL, View.x, View.y, View.w, View.h, HudWidth, HudHeight);
-	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f * ModuleAlpha), Corners, 3.0f * Scale);
+	GameClient()->m_Voting.RenderBackground(View, Corners, 3.0f * Scale, ModuleAlpha, Preview); // bestclient
 	View.Margin(3.0f * Scale, &View);
 
 	SLabelProperties Props;

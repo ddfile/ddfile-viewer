@@ -17,10 +17,10 @@
 
 #include <game/client/component.h>
 // bestclient
+#include <game/client/components/bestclient/asset_catalog.h>
 #include <game/client/components/bestclient/server_map_preview.h>
 // bestclient
 #include <game/client/components/community_icons.h>
-#include <game/client/components/mapimages.h>
 #include <game/client/components/menus_ingame_touch_controls.h>
 #include <game/client/components/menus_settings_controls.h>
 #include <game/client/components/menus_start.h>
@@ -30,19 +30,19 @@
 #include <game/client/ui.h>
 #include <game/voting.h>
 
+#include <array>
 #include <chrono>
 #include <optional>
-#include <vector>
-
-#include <array>
 #include <set>
 #include <string>
+#include <vector>
 
 class CDemoTeeEditor; // bestclient
 
 class CMenus : public CComponent
 {
 	friend class CDemoTeeEditor; // bestclient
+	friend class CAssetCatalog; // bestclient
 	static ColorRGBA ms_GuiColor;
 	static ColorRGBA ms_ColorTabbarInactiveOutgame;
 	static ColorRGBA ms_ColorTabbarActiveOutgame;
@@ -111,14 +111,9 @@ public:
 		NUM_ASSET_FAVORITE_TABS = 9,
 	};
 
-	struct SCustomEntities : public SCustomItem
+	struct SCustomEntities : public SCustomItem // bestclient
 	{
-		struct SEntitiesImage
-		{
-			IGraphics::CTextureHandle m_Texture;
-		};
-		SEntitiesImage m_aImages[MAP_IMAGE_MOD_TYPE_COUNT];
-	};
+	}; // bestclient
 
 	struct SCustomGame : public SCustomItem
 	{
@@ -162,10 +157,11 @@ protected:
 	std::vector<SCustomCursor> m_vCursorList;
 	std::vector<SCustomArrow> m_vArrowList;
 	std::vector<SCustomAudioPack> m_vAudioPackList;
+	CAssetCatalog m_AssetCatalog; // bestclient
 
 	bool m_IsInit = false;
 
-	static void LoadEntities(struct SCustomEntities *pEntitiesItem, void *pUser);
+	IGraphics::CTextureHandle LoadEntitiesPreview(const char *pName); // bestclient
 	static int EntitiesScan(const char *pName, int IsDir, int DirType, void *pUser);
 
 	static int GameScan(const char *pName, int IsDir, int DirType, void *pUser);
@@ -309,7 +305,6 @@ protected:
 	bool m_NeedRestartGraphics;
 	bool m_NeedRestartSound;
 	bool m_NeedRestartUpdate;
-	bool m_NeedRestartDiscord; // bestclient
 	bool m_NeedSendinfo;
 	bool m_NeedSendDummyinfo;
 
@@ -607,6 +602,7 @@ private:
 	int m_SelectedIndex;
 	bool m_ServerBrowserShouldRevealSelection;
 	std::vector<CUIElement *> m_avpServerBrowserUiElements[IServerBrowser::NUM_TYPES];
+	std::vector<char> m_vServerbrowserElementIds[IServerBrowser::NUM_TYPES];
 	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated);
 	void RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated);
 	void PopupConfirmSwitchServer();
@@ -707,6 +703,7 @@ private:
 	// bestclient
 	static float FrozenSkinSettingsHeight();
 	void RenderFrozenSkinSettings(CUIRect &View);
+	void RenderClientSideSkinSettings(const CUIRect &View); // bestclient
 	struct SPopupVoiceModerationContext
 	{
 		CMenus *m_pMenus;
@@ -791,12 +788,17 @@ public:
 
 	bool IsActive() const { return m_MenuActive; }
 	void SetActive(bool Active);
+	// bestclient
+	void ReturnToTraining();
+	void RenderTraining(CUIRect MainView);
+	// bestclient
 
 	void OnInterfacesInit(CGameClient *pClient) override;
 	void OnInit() override;
 
 	void OnStateChange(int NewState, int OldState) override;
 	void OnWindowResize() override;
+	void OnUpdate() override; // bestclient
 	void OnRender() override;
 	bool OnInput(const IInput::CEvent &Event) override;
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
@@ -828,11 +830,12 @@ public:
 
 	// bestclient
 	int Popup() const { return m_Popup; }
+	CServerMapPreview &ServerMapPreview() { return m_ServerMapPreview; }
 	bool IsIngameGamePage() const { return m_MenuActive && Client()->State() == IClient::STATE_ONLINE && m_GamePage == PAGE_GAME; }
 	bool IsServerBrowserPageActive() const
 	{
 		return (Client()->State() == IClient::STATE_OFFLINE && m_MenuPage >= PAGE_INTERNET && m_MenuPage <= PAGE_FAVORITE_COMMUNITY_5) ||
-			(Client()->State() == IClient::STATE_ONLINE && m_GamePage == PAGE_NETWORK);
+		       (Client()->State() == IClient::STATE_ONLINE && m_GamePage == PAGE_NETWORK);
 	}
 	bool IsMainMenuOpen() const
 	{
@@ -857,6 +860,9 @@ public:
 		SETTINGS_PROFILES, // TClient
 		SETTINGS_CONFIGS, // TClient
 		SETTINGS_CREDITS,
+		// bestclient
+		SETTINGS_TRAINING,
+		// bestclient
 		SETTINGS_LENGTH,
 	};
 
@@ -926,8 +932,6 @@ public:
 
 		CGhostItem() :
 			m_Slot(-1), m_Own(false) { m_aFilename[0] = 0; }
-
-		bool operator<(const CGhostItem &Other) const { return m_Time < Other.m_Time; }
 
 		bool Active() const { return m_Slot != -1; }
 		bool HasFile() const { return m_aFilename[0]; }
@@ -1037,6 +1041,7 @@ private:
 	// found in components/bestclient/menus_bestclient.cpp // bestclient
 	void RenderSettingsBestClient(CUIRect MainView);
 	void RenderSettingsBestClientVisuals(CUIRect MainView);
+	void RenderAnimatedSkinSettings(CUIRect View); // bestclient
 	void RenderSettingsBestClientGameplay(CUIRect MainView);
 	void RenderSettingsBestClientOthers(CUIRect MainView);
 	// bestclient
@@ -1045,7 +1050,6 @@ private:
 	void RenderSettingsBestClientInfo(CUIRect MainView); // bestclient
 	void RenderChangelog(CUIRect MainView); // bestclient
 	void RenderSettingsBestClientConfigPresets(CUIRect MainView); // bestclient
-	void RenderSettingsBestClientChatMediaBlock(CUIRect &Column); // bestclient
 	void RenderPopupStylePicker(CUIRect Box); // bestclient
 	void FinishWelcomeToStylePicker(); // bestclient
 	// bestclient
@@ -1098,12 +1102,8 @@ private:
 		int m_DstY = 0;
 		int m_DstW = 0;
 		int m_DstH = 0;
-		int m_SrcX = 0;
-		int m_SrcY = 0;
-		int m_SrcW = 0;
-		int m_SrcH = 0;
 		char m_aFamilyKey[64] = {};
-		bool m_FromDonor = false;
+		CImageInfo m_DonorImage;
 		bool m_UseCustomColor = false;
 		unsigned m_CustomColor = 65408;
 		int m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;
@@ -1176,6 +1176,8 @@ private:
 	// bestclient
 public:
 	void CloseBestClientFun();
+	void RefreshGameAssets(); // bestclient
+	void RefreshCatalogAssetList(const char *pCategory); // bestclient
 	void SetBestClientSettingsTab(int Tab);
 	int GetBestClientSettingsTab() const;
 	void SetTClientSettingsTab(int Tab);

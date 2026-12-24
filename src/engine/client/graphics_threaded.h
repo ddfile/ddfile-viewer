@@ -196,6 +196,7 @@ public:
 		int m_Texture;
 		SPoint m_ScreenTL;
 		SPoint m_ScreenBR;
+		SScreenRotation m_ScreenRotation; // bestclient
 
 		// clip
 		bool m_ClipEnable;
@@ -939,7 +940,9 @@ public:
 	const TTwGraphicsGpuList &GetGpus() const override;
 
 	void MapScreen(const CScreenRect &ScreenRect) override;
+	void SetScreenRotation(const SScreenRotation &Rotation) override; // bestclient
 	CScreenRect GetScreen() const override;
+	CScreenRect GetScreenBounds() const override; // bestclient
 
 	void LinesBegin() override;
 	void LinesEnd() override;
@@ -1110,8 +1113,8 @@ public:
 	int CreateQuadContainer(bool AutomaticUpload = true) override;
 	void QuadContainerChangeAutomaticUpload(int ContainerIndex, bool AutomaticUpload) override;
 	void QuadContainerUpload(int ContainerIndex) override;
-	int QuadContainerAddQuads(int ContainerIndex, CQuadItem *pArray, int Num) override;
-	int QuadContainerAddQuads(int ContainerIndex, CFreeformItem *pArray, int Num) override;
+	int QuadContainerAddQuads(int ContainerIndex, const CQuadItem *pArray, int Num) override;
+	int QuadContainerAddQuads(int ContainerIndex, const CFreeformItem *pArray, int Num) override;
 	void QuadContainerReset(int ContainerIndex) override;
 	void DeleteQuadContainer(int &ContainerIndex) override;
 	void RenderQuadContainer(int ContainerIndex, int QuadDrawNum) override;

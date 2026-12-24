@@ -65,10 +65,9 @@
 #include <generated/protocol7.h>
 #include <generated/protocolglue.h>
 
+#include <game/client/components/bestclient/profiler.h> // bestclient
 #include <game/localization.h>
 #include <game/version.h>
-
-#include <game/client/components/bestclient/profiler.h> // bestclient
 
 #if defined(CONF_VIDEORECORDER)
 #include "video.h"
@@ -300,8 +299,17 @@ void CClient::SendEnterGame(int Conn)
 
 void CClient::SendReady(int Conn)
 {
+	// bestclient
+	if(Conn == CONN_MAIN)
+		SetLoadingStateDetail(ELoadingStateDetail::SENDING_READY);
 	CMsgPacker Msg(NETMSG_READY, true);
 	SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
+	if(Conn == CONN_MAIN)
+	{
+		GameClient()->OnMapLoaded();
+		SetLoadingStateDetail(ELoadingStateDetail::GETTING_READY);
+	}
+	// bestclient
 }
 
 void CClient::SendMapRequest()
@@ -755,7 +763,12 @@ void CClient::Connect(const char *pAddress, const char *pPassword)
 
 	// TClient
 	// If user has manually specified password don't run autoexec
-	if(!m_SendPassword)
+	// bestclient
+	const bool Training = m_ServerBrowser.m_TrainingPort != 0 && aConnectAddrs[0].port == m_ServerBrowser.m_TrainingPort && net_addr_is_local(&aConnectAddrs[0]);
+	if(Training)
+		m_SendPassword = false;
+	if(!m_SendPassword && !Training)
+	// bestclient
 	{
 		m_pGameClient->SetConnectInfo(&aConnectAddrs[0]);
 		m_pConsole->ExecuteLine(g_Config.m_TcExecuteOnConnect, IConsole::CLIENT_ID_UNSPECIFIED);
@@ -814,7 +827,7 @@ void CClient::DisconnectWithReason(const char *pReason)
 	m_DemoPlayer.Stop();
 	for(int Recorder = 0; Recorder < RECORDER_MAX; Recorder++)
 	{
-		DemoRecorder(Recorder)->Stop(Recorder == RECORDER_REPLAYS ? IDemoRecorder::EStopMode::REMOVE_FILE : IDemoRecorder::EStopMode::KEEP_FILE);
+		DemoRecorder_Stop(Recorder);
 	}
 
 	m_aRconAuthed[0] = 0;
@@ -1005,6 +1018,15 @@ const void *CClient::SnapFindItem(int SnapId, int Type, int Id) const
 	const CSnapshot *pSnapshot = GameSnapshot(SnapId);
 	return pSnapshot ? pSnapshot->FindItem(Type, Id) : nullptr;
 }
+
+// bestclient
+const void *CClient::SnapFindCurrentItem(int Conn, int Type, int Id) const
+{
+	if(Conn < 0 || Conn >= NUM_DUMMIES || !m_aapSnapshots[Conn][SNAP_CURRENT])
+		return nullptr;
+	return m_aapSnapshots[Conn][SNAP_CURRENT]->m_pAltSnap->FindItem(Type, Id);
+}
+// bestclient
 
 int CClient::SnapNumItems(int SnapId) const
 {
@@ -1351,9 +1373,9 @@ const char *CClient::LoadMap(const char *pName, const char *pFilename, const std
 	StopInGameDemo();
 
 	SetState(IClient::STATE_LOADING);
-	SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_LOADING_MAP);
+	SetLoadingStateDetail(IClient::ELoadingStateDetail::LOADING_MAP);
 	if((bool)m_LoadingCallback)
-		m_LoadingCallback(IClient::LOADING_CALLBACK_DETAIL_MAP);
+		m_LoadingCallback(IClient::ELoadingCallbackDetail::MAP);
 
 	// Stop demo recording before loading a new map.
 	for(int Recorder = 0; Recorder < RECORDER_MAX; Recorder++)
@@ -1899,8 +1921,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			if(LoadMapSearch(pMap, MapSha256, MapCrc) == nullptr)
 			{
 				m_pConsole->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "client/network", "loading done");
-				SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_SENDING_READY);
-				SendReady(CONN_MAIN);
+				SendReady(CONN_MAIN); // bestclient
 			}
 			else
 			{
@@ -2052,7 +2073,9 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		{
 			m_DummyConnected = true;
 			m_DummyConnecting = false;
-			g_Config.m_ClDummy = 1;
+			// bestclient
+			g_Config.m_ClDummy = m_ServerBrowser.m_TrainingPort != 0 && ServerAddress().port == m_ServerBrowser.m_TrainingPort && net_addr_is_local(&ServerAddress()) ? 0 : 1;
+			// bestclient
 			Rcon("crashmeplx");
 			if(m_aRconAuthed[0] && !m_aRconAuthed[1])
 				RconAuth(m_aRconUsername, m_aRconPassword);
@@ -2276,12 +2299,11 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		}
 		else if(Msg == NETMSG_SNAP || Msg == NETMSG_SNAPSINGLE || Msg == NETMSG_SNAPEMPTY)
 		{
-			// We are not allowed to process snapshots yet.
-			if(State() < IClient::STATE_LOADING ||
-				!GameClient()->Map()->IsLoaded())
-			{
+			// bestclient
+			const bool WaitingForSnapshots = State() == IClient::STATE_LOADING && LoadingStateDetail() == ELoadingStateDetail::GETTING_READY;
+			if((State() != IClient::STATE_ONLINE && !WaitingForSnapshots) || !GameClient()->Map()->IsLoaded() || !GameClient()->IsSnapshotMapReady())
 				return;
-			}
+			// bestclient
 
 			int GameTick = Unpacker.GetInt();
 			int DeltaTick = GameTick - Unpacker.GetInt();
@@ -2889,7 +2911,7 @@ void CClient::PumpNetwork()
 			// we switched to online
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "connected, sending info", CLIENT_NETWORK_PRINT_COLOR);
 			SetState(IClient::STATE_LOADING);
-			SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_INITIAL);
+			SetLoadingStateDetail(IClient::ELoadingStateDetail::INITIAL);
 			SendInfo(CONN_MAIN);
 		}
 
@@ -3011,6 +3033,8 @@ void CClient::Update()
 	// Viewer handles archive requests in the live session.
 	if(m_ReplaySceneActive && m_ReplaySceneFromViewer && !DemoPlayer_IsRenderingInGame())
 		GameClient()->UpdateReplayViewer();
+
+	m_pEditor->OnBackgroundUpdate(); // bestclient
 
 	// update editor/gameclient, before input snapping
 	if(m_ReplaySceneActive)
@@ -3158,7 +3182,10 @@ void CClient::Update()
 					(g_Config.m_BcInputs == BC_INPUTS_SAIKO && g_Config.m_BcSaikoInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_DELTA && g_Config.m_BcDeltaInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_F && g_Config.m_BcFInputAmount > 0) ||
-					(g_Config.m_BcInputs == BC_INPUTS_CLOUD && g_Config.m_BcCloudInputAmount > 0);
+					(g_Config.m_BcInputs == BC_INPUTS_CLOUD && g_Config.m_BcCloudInputAmount > 0) || // bestclient
+					(g_Config.m_BcInputs == BC_INPUTS_MEOW && g_Config.m_BcMeowInputAmount > 0) ||
+					(g_Config.m_BcInputs == BC_INPUTS_SNOW && g_Config.m_BcSnowInputAmount > 0) ||
+					(g_Config.m_BcInputs == BC_INPUTS_NEXT && g_Config.m_BcNextInputAmount > 0); // bestclient
 				if(HasFastInput && GameClient()->CheckNewInput())
 				{
 					Repredict = true;
@@ -3367,7 +3394,7 @@ void CClient::InitInterfaces()
 	m_pNotifications = Kernel()->RequestInterface<INotifications>();
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 
-	m_DemoEditor.Init(&m_SnapshotDelta, &m_SnapshotDeltaSixup, m_pConsole, m_pStorage);
+	m_DemoEditor.Init(&m_SnapshotDelta, &m_SnapshotDeltaSixup, m_pStorage);
 
 	m_ServerBrowser.SetBaseInfo(&m_aNetClient[CONN_CONTACT], m_pGameClient->NetVersion());
 
@@ -4452,7 +4479,7 @@ const char *CClient::DemoPlayer_PlayInGame(const char *pFilename, int StorageTyp
 
 const char *CClient::LoadInGameDemo(const char *pFilename, int StorageType, const CDemoPlayer::CFileIndex *pIndex, std::optional<int> StartTick, bool FromViewer)
 {
-	if(m_DemoPlayer.Load(Storage(), m_pConsole, pFilename, StorageType, pIndex) != 0)
+	if(m_DemoPlayer.Load(Storage(), pFilename, StorageType, pIndex) != 0)
 		return m_DemoPlayer.ErrorMessage();
 	const CMapInfo &Info = *m_DemoPlayer.GetMapInfo();
 	if(m_DemoPlayer.IsSixup())
@@ -4522,13 +4549,13 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 	m_aNetClient[CONN_MAIN].ResetErrorString();
 
 	SetState(IClient::STATE_LOADING);
-	SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_LOADING_DEMO);
+	SetLoadingStateDetail(IClient::ELoadingStateDetail::LOADING_DEMO);
 	if((bool)m_LoadingCallback)
-		m_LoadingCallback(IClient::LOADING_CALLBACK_DETAIL_DEMO);
+		m_LoadingCallback(IClient::ELoadingCallbackDetail::DEMO);
 
 	// try to start playback
 	m_DemoPlayer.SetListener(this);
-	if(m_DemoPlayer.Load(Storage(), m_pConsole, pFilename, StorageType))
+	if(m_DemoPlayer.Load(Storage(), pFilename, StorageType))
 	{
 		DisconnectWithReason(m_DemoPlayer.ErrorMessage());
 		return m_DemoPlayer.ErrorMessage();
@@ -4674,6 +4701,22 @@ void CClient::Con_DemoSpeed(IConsole::IResult *pResult, void *pUserData)
 	pSelf->m_DemoPlayer.SetSpeed(pResult->GetFloat(0));
 }
 
+void CClient::DemoRecorder_Stop(int Recorder)
+{
+	if(Recorder == RECORDER_AUTO && DemoRecorder(RECORDER_AUTO)->IsRecording() && DemoRecorder(RECORDER_AUTO)->HasMarkers())
+	{
+		char aFilename[IO_MAX_PATH_LENGTH];
+		const char *pBaseName = fs_filename(DemoRecorder(Recorder)->CurrentFilename());
+		str_format(aFilename, sizeof(aFilename), "demos/auto/marked/%s", pBaseName);
+
+		DemoRecorder(Recorder)->Stop(IDemoRecorder::EStopMode::KEEP_FILE, aFilename);
+	}
+	else if(Recorder == RECORDER_REPLAYS)
+		DemoRecorder(Recorder)->Stop(IDemoRecorder::EStopMode::REMOVE_FILE);
+	else
+		DemoRecorder(Recorder)->Stop(IDemoRecorder::EStopMode::KEEP_FILE);
+}
+
 void CClient::DemoRecorder_Start(const char *pFilename, bool WithTimestamp, int Recorder)
 {
 	dbg_assert(State() == IClient::STATE_ONLINE, "Client must be online to record demo");
@@ -4692,7 +4735,6 @@ void CClient::DemoRecorder_Start(const char *pFilename, bool WithTimestamp, int 
 
 	DemoRecorders()[Recorder].Start(
 		Storage(),
-		m_pConsole,
 		aFilename,
 		IsSixup() ? GameClient()->NetVersion7() : GameClient()->NetVersion(),
 		GameClient()->Map()->BaseName(),
@@ -5836,7 +5878,6 @@ void CClient::RaceRecord_Start(const char *pFilename)
 
 	DemoRecorders()[RECORDER_RACE].Start(
 		Storage(),
-		m_pConsole,
 		pFilename,
 		IsSixup() ? GameClient()->NetVersion7() : GameClient()->NetVersion(),
 		GameClient()->Map()->BaseName(),
@@ -5978,10 +6019,10 @@ int CClient::PredictionMargin() const
 	return m_ServerCapabilities.m_SyncWeaponInput ? g_Config.m_ClPredictionMargin : 10;
 }
 
-int CClient::UdpConnectivity(int NetType)
+IClient::EConnectivity CClient::UdpConnectivity(int NetType)
 {
 	static const int NETTYPES[2] = {NETTYPE_IPV6, NETTYPE_IPV4};
-	int Connectivity = CONNECTIVITY_UNKNOWN;
+	EConnectivity Connectivity = EConnectivity::UNKNOWN;
 	for(int PossibleNetType : NETTYPES)
 	{
 		if((NetType & PossibleNetType) == 0)
@@ -5989,33 +6030,33 @@ int CClient::UdpConnectivity(int NetType)
 			continue;
 		}
 		NETADDR GlobalUdpAddr;
-		int NewConnectivity;
-		switch(m_aNetClient[CONN_MAIN].GetConnectivity(PossibleNetType, &GlobalUdpAddr))
+		EConnectivity NewConnectivity;
+		const CONNECTIVITY NetworkConnectivity = m_aNetClient[CONN_MAIN].GetConnectivity(PossibleNetType, &GlobalUdpAddr);
+		switch(NetworkConnectivity)
 		{
 		case CONNECTIVITY::UNKNOWN:
-			NewConnectivity = CONNECTIVITY_UNKNOWN;
+			NewConnectivity = EConnectivity::UNKNOWN;
 			break;
 		case CONNECTIVITY::CHECKING:
-			NewConnectivity = CONNECTIVITY_CHECKING;
+			NewConnectivity = EConnectivity::CHECKING;
 			break;
 		case CONNECTIVITY::UNREACHABLE:
-			NewConnectivity = CONNECTIVITY_UNREACHABLE;
+			NewConnectivity = EConnectivity::UNREACHABLE;
 			break;
 		case CONNECTIVITY::REACHABLE:
-			NewConnectivity = CONNECTIVITY_REACHABLE;
+			NewConnectivity = EConnectivity::REACHABLE;
 			break;
 		case CONNECTIVITY::ADDRESS_KNOWN:
 			GlobalUdpAddr.port = 0;
 			if(m_HaveGlobalTcpAddr && NetType == (int)m_GlobalTcpAddr.type && net_addr_comp(&m_GlobalTcpAddr, &GlobalUdpAddr) != 0)
 			{
-				NewConnectivity = CONNECTIVITY_DIFFERING_UDP_TCP_IP_ADDRESSES;
+				NewConnectivity = EConnectivity::DIFFERING_UDP_TCP_IP_ADDRESSES;
 				break;
 			}
-			NewConnectivity = CONNECTIVITY_REACHABLE;
+			NewConnectivity = EConnectivity::REACHABLE;
 			break;
 		default:
-			dbg_assert(0, "invalid connectivity value");
-			return CONNECTIVITY_UNKNOWN;
+			dbg_assert_failed("Invalid connectivity value: %d", (int)NetworkConnectivity);
 		}
 		Connectivity = std::max(Connectivity, NewConnectivity);
 	}

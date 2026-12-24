@@ -70,19 +70,19 @@ public:
 	 * More precise state for @see STATE_LOADING
 	 * Sets what is actually happening in the client right now
 	 */
-	enum ELoadingStateDetail
+	enum class ELoadingStateDetail
 	{
-		LOADING_STATE_DETAIL_INITIAL,
-		LOADING_STATE_DETAIL_LOADING_MAP,
-		LOADING_STATE_DETAIL_LOADING_DEMO,
-		LOADING_STATE_DETAIL_SENDING_READY,
-		LOADING_STATE_DETAIL_GETTING_READY,
+		INITIAL,
+		LOADING_MAP,
+		LOADING_DEMO,
+		SENDING_READY,
+		GETTING_READY,
 	};
 
-	enum ELoadingCallbackDetail
+	enum class ELoadingCallbackDetail
 	{
-		LOADING_CALLBACK_DETAIL_MAP,
-		LOADING_CALLBACK_DETAIL_DEMO,
+		MAP,
+		DEMO,
 	};
 	typedef std::function<void(ELoadingCallbackDetail Detail)> TLoadingCallback;
 	CTranslationContext m_TranslationContext;
@@ -91,7 +91,7 @@ protected:
 	// quick access to state of the client
 	EClientState m_State = IClient::STATE_OFFLINE;
 	bool m_RenderingReplayScene = false;
-	ELoadingStateDetail m_LoadingStateDetail = LOADING_STATE_DETAIL_INITIAL;
+	ELoadingStateDetail m_LoadingStateDetail = ELoadingStateDetail::INITIAL;
 	int64_t m_StateStartTime;
 
 	// quick access to time variables
@@ -142,15 +142,15 @@ public:
 		NUM_CONNS,
 	};
 
-	enum
+	enum class EConnectivity
 	{
-		CONNECTIVITY_UNKNOWN,
-		CONNECTIVITY_CHECKING,
-		CONNECTIVITY_UNREACHABLE,
-		CONNECTIVITY_REACHABLE,
+		UNKNOWN,
+		CHECKING,
+		UNREACHABLE,
+		REACHABLE,
 		// Different global IP address has been detected for UDP and
 		// TCP connections.
-		CONNECTIVITY_DIFFERING_UDP_TCP_IP_ADDRESSES,
+		DIFFERING_UDP_TCP_IP_ADDRESSES,
 	};
 
 	//
@@ -312,6 +312,7 @@ public:
 	// TODO: Refactor: should redo this a bit i think, too many virtual calls
 	virtual int SnapNumItems(int SnapId) const = 0;
 	virtual const void *SnapFindItem(int SnapId, int Type, int Id) const = 0;
+	virtual const void *SnapFindCurrentItem(int Conn, int Type, int Id) const = 0; // bestclient
 	virtual CSnapItem SnapGetItem(int SnapId, int Index) const = 0;
 
 	virtual void SnapSetStaticsize(int ItemType, int Size) = 0;
@@ -386,7 +387,7 @@ public:
 	virtual std::optional<SWarning> CurrentWarning() = 0;
 
 	virtual CChecksumData *ChecksumData() = 0;
-	virtual int UdpConnectivity(int NetType) = 0;
+	virtual EConnectivity UdpConnectivity(int NetType) = 0;
 
 	/**
 	 * Opens a link in the browser.
@@ -454,6 +455,7 @@ public:
 	virtual void OnRender() = 0;
 	virtual void OnUpdate() = 0;
 	virtual void OnStateChange(int NewState, int OldState) = 0;
+	virtual void OnMapLoaded() = 0; // bestclient
 	virtual void OnConnected() = 0;
 	virtual void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) = 0;
 	virtual void OnPredict() = 0;
@@ -479,6 +481,7 @@ public:
 	virtual bool CanDisplayWarning() const = 0;
 	// bestclient
 	virtual const char *LocalPlayerSkinName() const = 0;
+	virtual bool IsSnapshotMapReady() const = 0;
 	// bestclient
 	virtual void RenderShutdownMessage() = 0;
 

@@ -3,6 +3,7 @@
 #include "render.h"
 
 #include "animstate.h"
+#include "components/bestclient/animated_skin.h" // bestclient
 
 #include <base/math.h>
 #include <base/str.h>
@@ -16,6 +17,7 @@
 #include <generated/protocol.h>
 #include <generated/protocol7.h>
 
+#include <game/client/components/bestclient/bestclient.h> // bestclient
 #include <game/client/gameclient.h>
 #include <game/mapitems.h>
 
@@ -267,6 +269,14 @@ void CRenderTools::RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInf
 	Graphics()->QuadsSetRotation(0);
 }
 
+void CRenderTools::RenderIdleTeeAtCenter(const CTeeRenderInfo *pInfo, vec2 Center, int Emote, vec2 Dir, float Alpha) const
+{
+	const CAnimState *pIdleState = CAnimState::GetIdle();
+	vec2 OffsetToMid;
+	GetRenderTeeOffsetToRenderedTee(pIdleState, pInfo, OffsetToMid);
+	RenderTee(pIdleState, pInfo, Emote, Dir, Center + vec2(0.0f, OffsetToMid.y), Alpha);
+}
+
 void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha, bool IsLocal, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const // bestclient
 {
 	vec2 Direction = Dir;
@@ -382,6 +392,8 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				// draw body (in front of marking)
 				if(!OutLine)
 				{
+					if(pInfo->m_AnimatedSkinTexture.IsValid()) // bestclient
+						DrawAnimatedSkin(*Graphics(), pInfo->m_AnimatedSkinTexture, BodyPos, vec2(BodyItem.m_Width, BodyItem.m_Height), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Alpha); // bestclient
 					Graphics()->TextureSet(BodyTexture);
 					Graphics()->QuadsBegin();
 					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle); // bestclient
@@ -394,6 +406,13 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 					}
 					Graphics()->QuadsEnd();
 				}
+
+				// bestclient
+				if(!OutLine && pInfo->m_EnchantmentTime >= 0.0f)
+				{
+					BestClientDrawGlint(Graphics(), BodyPos, vec2(BodyItem.m_Width, BodyItem.m_Height), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, pInfo->m_EnchantmentTime, Alpha, 0, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_TEE_BODY], false, pInfo->m_EnchantmentPreview);
+				}
+				// bestclient
 
 				// draw eyes
 				Graphics()->TextureSet(pInfo->m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_EYES));
@@ -408,7 +427,7 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				{
 					Graphics()->SetColor(pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_EYES].WithAlpha(Alpha));
 				}
-				if(Pass == 1)
+				if(Pass == 1 && !pInfo->m_AnimatedSkinHideEyes) // bestclient
 				{
 					switch(Emote)
 					{
@@ -513,6 +532,14 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 			IGraphics::CQuadItem QuadItem(Position.x + pFoot->m_X * AnimScale, Position.y + pFoot->m_Y * AnimScale, w, h);
 			Graphics()->QuadsDraw(&QuadItem, 1);
 			Graphics()->QuadsEnd();
+			// bestclient
+			if(!OutLine && pInfo->m_EnchantmentTime >= 0.0f)
+			{
+				const vec2 FootPos = Position + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale;
+				const float FootRotation = pFoot->m_Angle * pi * 2 + FeetAngle;
+				BestClientDrawGlint(Graphics(), FootPos, vec2(w, h), FootRotation, pInfo->m_EnchantmentTime, Alpha, 0, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_TEE_FOOT], false, pInfo->m_EnchantmentPreview);
+			}
+			// bestclient
 		}
 	}
 }
@@ -558,10 +585,20 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				GetRenderTeeBodyScale(BaseSize, RenderBodyScale);
 				Graphics()->TextureSet(OutLine == 1 ? pSkinTextures->m_BodyOutline : pSkinTextures->m_Body);
 				Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, OutLine, BodyPos.x, BodyPos.y, RenderBodyScale * BodyScale.x, RenderBodyScale * BodyScale.y);
+				if(!OutLine && pInfo->m_AnimatedSkinTexture.IsValid()) // bestclient
+				{
+					DrawAnimatedSkin(*Graphics(), pInfo->m_AnimatedSkinTexture, BodyPos, BodyScale * (64.0f * RenderBodyScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Alpha);
+					Graphics()->SetColor(pInfo->m_ColorBody.WithAlpha(Alpha));
+				} // bestclient
+				if(!OutLine && pInfo->m_EnchantmentTime >= 0.0f)
+				{
+					BestClientDrawGlint(Graphics(), BodyPos, BodyScale * (64.0f * RenderBodyScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, pInfo->m_EnchantmentTime, Alpha, 0, nullptr, false, pInfo->m_EnchantmentPreview);
+					Graphics()->SetColor(pInfo->m_ColorBody.WithAlpha(Alpha));
+				}
 				// bestclient
 
 				// draw eyes
-				if(Pass == 1)
+				if(Pass == 1 && !pInfo->m_AnimatedSkinHideEyes) // bestclient
 				{
 					int QuadOffset = 2;
 					int EyeQuadOffset = 0;
@@ -658,6 +695,20 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 			}
 
 			Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, QuadOffset, Position.x + pFoot->m_X * AnimScale, Position.y + pFoot->m_Y * AnimScale, w / 64.f, h / 32.f);
+			// bestclient
+			if(!OutLine && pInfo->m_EnchantmentTime >= 0.0f)
+			{
+				const vec2 FootPos = Position + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale;
+				const float FootRotation = pFoot->m_Angle * pi * 2 + FeetAngle;
+				const bool Flip = QuadOffset == 10;
+				BestClientDrawGlint(Graphics(), FootPos, vec2(w, h), FootRotation, pInfo->m_EnchantmentTime, Alpha, Flip ? IGraphics::SPRITE_FLAG_FLIP_X : 0, nullptr, false, pInfo->m_EnchantmentPreview);
+			}
+			// bestclient
 		}
 	}
+}
+
+ColorRGBA CRenderTools::GetPingTextColor(int Latency)
+{
+	return color_cast<ColorRGBA>(ColorHSLA((300.0f - std::clamp(Latency, 0, 300)) / 1000.0f, 1.0f, 0.5f));
 }

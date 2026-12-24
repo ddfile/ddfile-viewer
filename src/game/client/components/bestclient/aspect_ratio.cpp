@@ -198,7 +198,7 @@ void CAspectRatio::EndCursorGameAspect()
 
 void CAspectRatio::UpdateConfirm()
 {
-	constexpr int CONFIRM_SECONDS = 10;
+	constexpr int ConfirmSeconds = 10;
 	const CAspectConfig Cur = ReadConfig();
 
 	if(!m_ConfirmSeeded)
@@ -216,7 +216,7 @@ void CAspectRatio::UpdateConfirm()
 			if(!WasConfirmActive)
 				m_Prev = m_Last;
 			m_ConfirmActive = true;
-			m_ConfirmDeadline = time_get() + time_freq() * CONFIRM_SECONDS;
+			m_ConfirmDeadline = time_get() + time_freq() * ConfirmSeconds;
 		}
 		else
 		{
@@ -312,7 +312,7 @@ void CAspectRatio::RenderConfirmOverlay(bool MenuActive)
 		Ui()->MapScreen();
 	}
 
-	if(MenuActive || ShowOverlay)
+	if((MenuActive || ShowOverlay) && !GameClient()->m_BestClient.AbsoluteMenuCursorActive())
 	{
 		vec2 CursorPos = Ui()->MousePos();
 		if(ShowOverlay && !MenuActive)

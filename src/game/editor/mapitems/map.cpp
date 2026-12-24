@@ -82,6 +82,7 @@ CEditorMap::CEditorMap(CEditor *pEditor) :
 	DeselectQuads();
 	DeselectQuadPoints();
 	m_SelectedQuadEnvelope = -1;
+	m_SelectedQuadEnvelopePoint = -1;
 	m_CurrentQuadIndex = -1;
 	m_SelectedEnvelope = 0;
 	m_UpdateEnvPointInfo = false;
@@ -608,6 +609,8 @@ std::vector<std::shared_ptr<IEditorEnvelopeReference>> CEditorMap::DeleteEnvelop
 	});
 
 	m_vpEnvelopes.erase(m_vpEnvelopes.begin() + Index);
+	if(this == Editor()->Map()) // bestclient
+		Editor()->m_MultiMappingSession.NotifyEnvelopeDelete(Index); // bestclient
 	return vpEditorObjectReferences;
 }
 

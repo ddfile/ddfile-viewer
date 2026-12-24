@@ -94,6 +94,10 @@ private:
 		CButtonContainer m_ProfileButton;
 		CButtonContainer m_WhisperButton;
 		CButtonContainer m_CopySkinButton;
+		// bestclient
+		CButtonContainer m_CopyGunpackButton;
+		bool m_ShowCopyGunpack = false;
+		// bestclient
 		CButtonContainer m_VoteKickButton;
 		CButtonContainer m_FindHoursButton;
 		CButtonContainer m_ClipNameButton;
@@ -131,7 +135,9 @@ private:
 	{
 	public:
 		char m_PlayerButtonId;
+		char m_TimeTooltipId;
 		char m_SpectatorSecondLineButtonId;
+		char m_aTimeTooltip[32];
 
 		CCachedText m_Score;
 		CCachedText m_ScoreMillis;
@@ -152,6 +158,10 @@ private:
 	CCachedText m_HeadlineName;
 	CCachedText m_HeadlineClan;
 	CCachedText m_HeadlinePing;
+
+	// bestclient
+	vec2 m_TextPixelsPerUnit = vec2(0.0f, 0.0f);
+	// bestclient
 
 public:
 	CScoreboard();

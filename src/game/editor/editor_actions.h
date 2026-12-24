@@ -19,9 +19,11 @@
 class CEditorMap;
 class IEditorEnvelopeReference;
 class CLayerGroup;
+int GetLayerSubType(const std::shared_ptr<CLayer> &pLayer); // bestclient
 
 class CEditorActionLayerBase : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionLayerBase(CEditorMap *pMap, int GroupIndex, int LayerIndex);
 
@@ -33,6 +35,7 @@ protected:
 
 class CEditorBrushDrawAction : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorBrushDrawAction(CEditorMap *pMap, int Group);
 
@@ -41,11 +44,7 @@ public:
 	bool IsEmpty() override;
 
 private:
-	int m_Group;
-	// m_vTileChanges is a list of changes for each layer that was modified.
-	// The std::pair is used to pair one layer (index) with its history (2D map).
-	// EditorTileStateChangeHistory<T> is a 2D map, storing a change item at a specific y,x position.
-	std::vector<std::pair<int, EditorTileStateChangeHistory<STileStateChange>>> m_vTileChanges;
+	std::vector<std::pair<std::weak_ptr<CLayerTiles>, EditorTileStateChangeHistory<STileStateChange>>> m_vTileChanges; // bestclient
 	EditorTileStateChangeHistory<STeleTileStateChange> m_TeleTileChanges;
 	EditorTileStateChangeHistory<SSpeedupTileStateChange> m_SpeedupTileChanges;
 	EditorTileStateChangeHistory<SSwitchTileStateChange> m_SwitchTileChanges;
@@ -172,6 +171,7 @@ private:
 
 class CEditorActionBulk : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionBulk(CEditorMap *pMap, const std::vector<std::shared_ptr<IEditorAction>> &vpActions, const char *pDisplay = nullptr, bool Reverse = false);
 
@@ -188,6 +188,7 @@ private:
 
 class CEditorActionTileChanges : public CEditorActionLayerBase
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionTileChanges(CEditorMap *pMap, int GroupIndex, int LayerIndex, const char *pAction, const EditorTileStateChangeHistory<STileStateChange> &Changes);
 
@@ -227,6 +228,7 @@ public:
 
 class CEditorActionGroup : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionGroup(CEditorMap *pMap, int GroupIndex, bool Delete);
 
@@ -241,6 +243,7 @@ private:
 
 class CEditorActionEditGroupProp : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionEditGroupProp(CEditorMap *pMap, int GroupIndex, EGroupProp Prop, int Previous, int Current);
 
@@ -259,6 +262,7 @@ private:
 template<typename E>
 class CEditorActionEditLayerPropBase : public CEditorActionLayerBase
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionEditLayerPropBase(CEditorMap *pMap, int GroupIndex, int LayerIndex, E Prop, int Previous, int Current);
 
@@ -381,6 +385,7 @@ private:
 
 class CEditorCommandAction : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	enum class EType
 	{
@@ -421,6 +426,7 @@ private:
 
 class CEditorActionEnvelopeDelete : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionEnvelopeDelete(CEditorMap *pMap, int EnvelopeIndex, std::vector<std::shared_ptr<IEditorEnvelopeReference>> &vpObjectReferences, std::shared_ptr<CEnvelope> &pEnvelope);
 
@@ -435,6 +441,7 @@ private:
 
 class CEditorActionEnvelopeEdit : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	enum class EEditType
 	{
@@ -456,6 +463,7 @@ private:
 
 class CEditorActionEnvelopeEditPointTime : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionEnvelopeEditPointTime(CEditorMap *pMap, int EnvelopeIndex, int PointIndex, CFixedTime Previous, CFixedTime Current);
 
@@ -473,6 +481,7 @@ private:
 
 class CEditorActionEnvelopeEditPoint : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	enum class EEditType
 	{
@@ -498,6 +507,7 @@ private:
 
 class CEditorActionAddEnvelopePoint : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionAddEnvelopePoint(CEditorMap *pMap, int EnvelopeIndex, CFixedTime Time, ColorRGBA Channels);
 
@@ -512,6 +522,7 @@ private:
 
 class CEditorActionDeleteEnvelopePoint : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	CEditorActionDeleteEnvelopePoint(CEditorMap *pMap, int EnvelopeIndex, int PointIndex);
 
@@ -526,6 +537,7 @@ private:
 
 class CEditorActionEditEnvelopePointValue : public IEditorAction
 {
+	friend class CMultiMappingSession; // bestclient
 public:
 	enum class EType
 	{

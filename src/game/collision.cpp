@@ -166,9 +166,6 @@ void CCollision::Unload()
 	m_pTune = nullptr;
 	delete[] m_pDoor;
 	m_pDoor = nullptr;
-	// bestclient
-	m_pExtraDoorTiles = nullptr;
-	// bestclient
 }
 
 void CCollision::FillAntibot(CAntibotMapData *pMapData) const
@@ -306,14 +303,6 @@ int CCollision::GetMoveRestrictions(CALLBACK_SWITCHACTIVE pfnSwitchActive, void 
 			{
 				Restrictions |= ::GetMoveRestrictions(d, DoorTile.m_Index, DoorTile.m_Flags);
 			}
-			// bestclient
-			if(m_pExtraDoorTiles)
-			{
-				const CDoorTile &ExtraTile = m_pExtraDoorTiles[ModMapIndex];
-				if(ExtraTile.m_Index && (int)ExtraTile.m_Number <= m_HighestSwitchNumber && pfnSwitchActive(ExtraTile.m_Number, pUser))
-					Restrictions |= ::GetMoveRestrictions(d, ExtraTile.m_Index, ExtraTile.m_Flags);
-			}
-			// bestclient
 		}
 	}
 	return Restrictions;
@@ -676,9 +665,7 @@ int CCollision::IsTeleport(int Index) const
 
 int CCollision::IsEvilTeleport(int Index) const
 {
-	if(Index < 0)
-		return 0;
-	if(!m_pTele)
+	if(Index < 0 || !m_pTele)
 		return 0;
 
 	if(m_pTele[Index].m_Type == TILE_TELEINEVIL)
@@ -703,10 +690,7 @@ bool CCollision::IsCheckEvilTeleport(int Index) const
 
 int CCollision::IsTeleCheckpoint(int Index) const
 {
-	if(Index < 0)
-		return 0;
-
-	if(!m_pTele)
+	if(Index < 0 || !m_pTele)
 		return 0;
 
 	if(m_pTele[Index].m_Type == TILE_TELECHECK)

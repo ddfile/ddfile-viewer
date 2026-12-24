@@ -12,10 +12,11 @@
 #include <engine/textrender.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/bestclient/bestclient.h> // bestclient
+#include <game/client/components/bestclient/ui_theme/style.h> // bestclient
 #include <game/client/components/console.h>
 #include <game/client/components/emoticon.h>
 #include <game/client/components/skins.h>
-#include <game/client/components/tooltips.h>
 #include <game/client/gameclient.h>
 #include <game/client/skin.h>
 #include <game/client/ui.h>
@@ -31,23 +32,28 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	const float NameClanSkinHeight = 3.0f * 20.0f + 2.0f * 5.0f;
 	const float CustomColorsRowHeight = 20.0f;
 	const float LeftStackHeight = NameClanSkinHeight + 5.0f + CustomColorsRowHeight;
-	const float CheckboxesHeight = 4.0f * 20.0f;
+	const float CheckboxesHeight = 3.0f * 20.0f;
 	const float QualitySliderHeight = 32.0f;
 	const float QualityWarningHeight = g_Config.m_ClSkinMaxWidth >= 4096 ? 42.0f : 0.0f;
-	const float MidStackHeight = CheckboxesHeight + 2.0f + QualitySliderHeight + QualityWarningHeight;
-	const float LeftTopHeight = std::max(LeftStackHeight, MidStackHeight);
+	const float ClientSideSkinHeight = 40.0f;
+	const float ClientSideSkinGap = 4.0f;
+	const float MiddleControlsHeight = CheckboxesHeight + 2.0f + QualitySliderHeight + ClientSideSkinGap + ClientSideSkinHeight;
 	const float SkinPrefixHeight = 20.0f + 20.0f + 2.0f + 20.0f + 20.0f + FrozenSkinSettingsHeight();
+	const float FrozenSkinScrollbarInset = BestClientUiTheme::IsNewScrollbar() ? 3.0f : 5.0f;
+	const float MiddleControlsBottom = SkinPrefixHeight - FrozenSkinScrollbarInset;
+	const float MiddleControlsTop = MiddleControlsBottom - MiddleControlsHeight;
 	const float TabBarHeight = 20.0f + 10.0f;
-	const float TopAreaHeight = std::max(TabBarHeight + LeftTopHeight, SkinPrefixHeight);
+	const float InfoHeight = g_Config.m_Debug ? 40.0f : 20.0f;
+	const float TopAreaHeight = std::max({TabBarHeight + LeftStackHeight + InfoHeight, SkinPrefixHeight, MiddleControlsBottom + QualityWarningHeight});
 
 	CUIRect TopArea, RightColumn;
 	MainView.HSplitTop(TopAreaHeight, &TopArea, &MainView);
 	TopArea.VSplitRight(TopArea.w * 0.31f, &TopArea, &RightColumn);
 	RightColumn.VSplitLeft(20.0f, nullptr, &RightColumn);
 
-	CUIRect TabBar, PlayerTab, DummyTab, ChangeInfo;
+	CUIRect TabBar, PlayerTab, DummyTab;
 	TopArea.HSplitTop(20.0f, &TabBar, &TopArea);
-	TabBar.VSplitMid(&TabBar, &ChangeInfo, 20.f);
+	TabBar.VSplitMid(&TabBar, nullptr, 20.0f);
 	TabBar.VSplitMid(&PlayerTab, &DummyTab);
 	TopArea.HSplitTop(10.0f, nullptr, &TopArea);
 	// bestclient
@@ -64,24 +70,6 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	{
 		m_Dummy = true;
 		m_SkinListScrollToSelected = true;
-	}
-
-	if(Client()->State() == IClient::STATE_ONLINE &&
-		GameClient()->m_aNextChangeInfo[m_Dummy] > Client()->GameTick(m_Dummy))
-	{
-		char aChangeInfo[128], aTimeLeft[32];
-		str_format(aTimeLeft, sizeof(aTimeLeft), Localize("%ds left"), (GameClient()->m_aNextChangeInfo[m_Dummy] - Client()->GameTick(m_Dummy) + Client()->GameTickSpeed() - 1) / Client()->GameTickSpeed());
-		str_format(aChangeInfo, sizeof(aChangeInfo), "%s: %s", Localize("Player info change cooldown"), aTimeLeft);
-		Ui()->DoLabel(&ChangeInfo, aChangeInfo, 10.f, TEXTALIGN_ML);
-	}
-
-	if(g_Config.m_Debug)
-	{
-		const CSkins::CSkinLoadingStats Stats = GameClient()->m_Skins.LoadingStats();
-		char aStats[256];
-		str_format(aStats, sizeof(aStats), "unloaded: %" PRIzu ", pending: %" PRIzu ", loading: %" PRIzu ",\nloaded: %" PRIzu ", error: %" PRIzu ", notfound: %" PRIzu,
-			Stats.m_NumUnloaded, Stats.m_NumPending, Stats.m_NumLoading, Stats.m_NumLoaded, Stats.m_NumError, Stats.m_NumNotFound);
-		Ui()->DoLabel(&ChangeInfo, aStats, 9.0f, TEXTALIGN_MR);
 	}
 
 	char *pSkinName;
@@ -125,6 +113,8 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	TopArea.VSplitLeft(TopArea.w * 0.55f, &YourSkin, &TopArea);
 	YourSkin.VSplitRight(12.0f, &YourSkin, nullptr);
 	Checkboxes = TopArea;
+	Checkboxes.y = RightColumn.y + MiddleControlsTop;
+	Checkboxes.h = TopAreaHeight - MiddleControlsTop;
 	Checkboxes.VSplitRight(10.0f, &Checkboxes, nullptr);
 	SkinPrefix = RightColumn;
 	// bestclient
@@ -142,13 +132,6 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	if(DoButton_CheckBox(&g_Config.m_ClDownloadCommunitySkins, Localize("Download community skins"), g_Config.m_ClDownloadCommunitySkins, &Button))
 	{
 		g_Config.m_ClDownloadCommunitySkins ^= 1;
-		ShouldRefresh = true;
-	}
-
-	Checkboxes.HSplitTop(20.0f, &Button, &Checkboxes);
-	if(DoButton_CheckBox(&g_Config.m_ClVanillaSkinsOnly, Localize("Vanilla skins only"), g_Config.m_ClVanillaSkinsOnly, &Button))
-	{
-		g_Config.m_ClVanillaSkinsOnly ^= 1;
 		ShouldRefresh = true;
 	}
 
@@ -190,21 +173,27 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 			s_AppliedSkinMaxWidth = g_Config.m_ClSkinMaxWidth;
 			GameClient()->RefreshSkins(CSkinDescriptor::FLAG_SIX | CSkinDescriptor::FLAG_SEVEN);
 		}
-		GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClSkinMaxWidth, &Button, Localize("Maximum skin texture size. Lower this if VRAM runs out with many high-resolution skins."));
-
-		if(QualityWarningHeight > 0.0f)
-		{
-			CUIRect WarningRect, WarningLine;
-			Checkboxes.HSplitTop(QualityWarningHeight, &WarningRect, &Checkboxes);
-			TextRender()->TextColor(ColorRGBA(1.0f, 0.35f, 0.35f, 1.0f));
-			WarningRect.HSplitTop(14.0f, &WarningLine, &WarningRect);
-			Ui()->DoLabel(&WarningLine, Localize("warning"), 11.0f, TEXTALIGN_MC);
-			WarningRect.HSplitTop(14.0f, &WarningLine, &WarningRect);
-			Ui()->DoLabel(&WarningLine, Localize("high skin quality may exhaust VRAM"), 11.0f, TEXTALIGN_MC);
-			Ui()->DoLabel(&WarningRect, Localize("and crash your game"), 11.0f, TEXTALIGN_MC);
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
-		}
+		Ui()->DoToolTip(&g_Config.m_ClSkinMaxWidth, &Button, Localize("Maximum skin texture size. Lower this if VRAM runs out with many high-resolution skins."));
 	} // bestclient
+
+	// bestclient
+	Checkboxes.HSplitTop(ClientSideSkinGap, nullptr, &Checkboxes);
+	Checkboxes.HSplitTop(ClientSideSkinHeight, &Button, &Checkboxes);
+	RenderClientSideSkinSettings(Button);
+
+	if(QualityWarningHeight > 0.0f)
+	{
+		CUIRect WarningRect, WarningLine;
+		Checkboxes.HSplitTop(QualityWarningHeight, &WarningRect, &Checkboxes);
+		TextRender()->TextColor(ColorRGBA(1.0f, 0.35f, 0.35f, 1.0f));
+		WarningRect.HSplitTop(14.0f, &WarningLine, &WarningRect);
+		Ui()->DoLabel(&WarningLine, Localize("warning"), 11.0f, TEXTALIGN_MC);
+		WarningRect.HSplitTop(14.0f, &WarningLine, &WarningRect);
+		Ui()->DoLabel(&WarningLine, Localize("high skin quality may exhaust VRAM"), 11.0f, TEXTALIGN_MC);
+		Ui()->DoLabel(&WarningRect, Localize("and crash your game"), 11.0f, TEXTALIGN_MC);
+		TextRender()->TextColor(TextRender()->DefaultTextColor());
+	}
+	// bestclient
 
 	// Skin prefix
 	{
@@ -236,11 +225,34 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 
 	RenderFrozenSkinSettings(SkinPrefix); // bestclient
 
-	// Player identity and skin area. // bestclient
-	CUIRect RandomColorsButton, CustomColorsButton, RandomSkinButton, TeePreview, Fields;
+	CUIRect CustomColorsButton, FlagButton, TeePreview, Fields; // bestclient
 	YourSkin.HSplitTop(NameClanSkinHeight, &TeePreview, &YourSkin);
 	YourSkin.HSplitTop(5.0f, nullptr, &YourSkin);
 	YourSkin.HSplitTop(CustomColorsRowHeight, &CustomColorsRow, &YourSkin);
+	CustomColorsRow.VSplitRight(44.0f, &CustomColorsButton, &FlagButton); // bestclient
+	CustomColorsButton.VSplitRight(5.0f, &CustomColorsButton, nullptr);
+
+	CUIRect ChangeInfo;
+	YourSkin.HSplitTop(20.0f, &ChangeInfo, &YourSkin);
+	if(Client()->State() == IClient::STATE_ONLINE &&
+		GameClient()->m_aNextChangeInfo[m_Dummy] > Client()->GameTick(m_Dummy))
+	{
+		char aChangeInfo[128], aTimeLeft[32];
+		str_format(aTimeLeft, sizeof(aTimeLeft), Localize("%ds left"), (GameClient()->m_aNextChangeInfo[m_Dummy] - Client()->GameTick(m_Dummy) + Client()->GameTickSpeed() - 1) / Client()->GameTickSpeed());
+		str_format(aChangeInfo, sizeof(aChangeInfo), "%s: %s", Localize("Player info change cooldown"), aTimeLeft);
+		Ui()->DoLabel(&ChangeInfo, aChangeInfo, 10.f, TEXTALIGN_ML);
+	}
+
+	if(g_Config.m_Debug)
+	{
+		CUIRect DebugInfo;
+		YourSkin.HSplitTop(20.0f, &DebugInfo, nullptr);
+		const CSkins::CSkinLoadingStats Stats = GameClient()->m_Skins.LoadingStats();
+		char aStats[256];
+		str_format(aStats, sizeof(aStats), "unloaded: %" PRIzu ", pending: %" PRIzu ", loading: %" PRIzu ",\nloaded: %" PRIzu ", error: %" PRIzu ", notfound: %" PRIzu,
+			Stats.m_NumUnloaded, Stats.m_NumPending, Stats.m_NumLoading, Stats.m_NumLoaded, Stats.m_NumError, Stats.m_NumNotFound);
+		Ui()->DoLabel(&DebugInfo, aStats, 9.0f, TEXTALIGN_ML);
+	} // bestclient
 
 	TeePreview.VSplitLeft(65.0f, &TeePreview, &Fields);
 	Fields.VSplitLeft(5.0f, nullptr, &Fields);
@@ -256,12 +268,10 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	Fields.HSplitTop(5.0f, nullptr, &Fields);
 	Fields.HSplitTop(20.0f, &SkinRow, nullptr);
 
-	CUIRect NameLabel, NameInput, ClanLabel, ClanInput, SkinLabel, SkinInput, FlagButton;
+	CUIRect NameLabel, NameInput, ClanLabel, ClanInput, SkinLabel, SkinInput; // bestclient
 	NameRow.VSplitLeft(45.0f, &NameLabel, &NameInput);
 	ClanRow.VSplitLeft(45.0f, &ClanLabel, &ClanInput);
 	SkinRow.VSplitLeft(45.0f, &SkinLabel, &SkinInput);
-	SkinInput.VSplitRight(44.0f, &SkinInput, &FlagButton);
-	SkinInput.VSplitRight(5.0f, &SkinInput, nullptr);
 
 	Ui()->DoLabel(&NameLabel, Localize("Name"), 14.0f, TEXTALIGN_ML);
 	Ui()->DoLabel(&ClanLabel, Localize("Clan"), 14.0f, TEXTALIGN_ML);
@@ -289,6 +299,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 
 	// Tee // bestclient
 	{
+		GameClient()->m_BestClient.ApplyClientSideSkinForSlot(OwnSkinInfo, m_Dummy); // bestclient
 		vec2 OffsetToMid;
 		CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &OwnSkinInfo, OffsetToMid);
 		const vec2 TeeRenderPos = vec2(TeePreview.x + TeePreview.w / 2.0f, TeePreview.y + OwnSkinInfo.m_Size / 2.0f + OffsetToMid.y);
@@ -298,6 +309,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 		const float InteractionDistance = 20.0f;
 		const vec2 TeeDirection = Distance < InteractionDistance ? normalize(vec2(DeltaPosition.x, std::max(DeltaPosition.y, 0.5f))) : normalize(DeltaPosition);
 		const int TeeEmote = *pEmote;
+		BestClientSetSkinPreview(OwnSkinInfo, Client()->LocalTime()); // bestclient
 		RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, TeeEmote, TeeDirection, TeeRenderPos);
 		static char s_InteractiveTeeButtonId;
 		if(Ui()->DoButtonLogic(&s_InteractiveTeeButtonId, 0, &TeePreview, BUTTONFLAG_LEFT))
@@ -306,7 +318,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 			if((int)m_Dummy == g_Config.m_ClDummy)
 				GameClient()->m_Emoticon.EyeEmote(*pEmote);
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_InteractiveTeeButtonId, &TeePreview, Localize("Choose default eyes when joining a server"));
+		Ui()->DoToolTip(&s_InteractiveTeeButtonId, &TeePreview, Localize("Choose default eyes when joining a server"));
 	} // bestclient
 
 	// Skin loading status
@@ -350,7 +362,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 			{
 				pErrorTooltip = Localize("Skin could not be found.");
 			}
-			GameClient()->m_Tooltips.DoToolTip(pStatusTooltipId, &StatusIcon, pErrorTooltip);
+			Ui()->DoToolTip(pStatusTooltipId, &StatusIcon, pErrorTooltip);
 		}
 	};
 	static char s_StatusTooltipId;
@@ -378,7 +390,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 		s_PopupCountryContext.m_New = true;
 		Ui()->DoPopupMenu(&s_PopupCountryId, FlagButton.x, FlagButton.y + FlagButton.h, 490.0f, 210.0f, &s_PopupCountryContext, PopupSettingsCountrySelection);
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_FlagButton, &FlagButton, Localize("Choose country flag"));
+	Ui()->DoToolTip(&s_FlagButton, &FlagButton, Localize("Choose country flag"));
 
 	CUIRect FlagIcon = FlagButton;
 	const float OldFlagWidth = FlagIcon.w;
@@ -386,53 +398,11 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	FlagIcon.x += (OldFlagWidth - FlagIcon.w) / 2.0f;
 	GameClient()->m_CountryFlags.Render(*pCountry, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->HotItem() == &s_FlagButton ? 1.0f : 0.85f), FlagIcon.x, FlagIcon.y, FlagIcon.w, FlagIcon.h); // bestclient
 
-	CustomColorsButton = CustomColorsRow; // bestclient
-	CustomColorsButton.VSplitRight(30.0f, &CustomColorsButton, &RandomSkinButton);
-	CustomColorsButton.VSplitRight(3.0f, &CustomColorsButton, nullptr);
-	if(*pUseCustomColor)
-	{
-		CustomColorsButton.VSplitRight(110.0f, &CustomColorsButton, &RandomColorsButton);
-		CustomColorsButton.VSplitRight(5.0f, &CustomColorsButton, nullptr); // bestclient
-	}
-
-	// Random skin button
-	static CButtonContainer s_RandomSkinButton;
-	static const char *s_apDice[] = {FontIcon::DICE_ONE, FontIcon::DICE_TWO, FontIcon::DICE_THREE, FontIcon::DICE_FOUR, FontIcon::DICE_FIVE, FontIcon::DICE_SIX};
-	static int s_CurrentDie = rand() % std::size(s_apDice);
-	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
-	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-	if(DoButton_Menu(&s_RandomSkinButton, s_apDice[s_CurrentDie], 0, &RandomSkinButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, -0.2f))
-	{
-		GameClient()->m_Skins.RandomizeSkin(m_Dummy);
-		SetNeedSendInfo();
-		m_SkinListScrollToSelected = true;
-		s_CurrentDie = rand() % std::size(s_apDice);
-	}
-	TextRender()->SetRenderFlags(0);
-	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-	GameClient()->m_Tooltips.DoToolTip(&s_RandomSkinButton, &RandomSkinButton, Localize("Create a random skin"));
-
 	// Custom colors button
 	if(DoButton_CheckBox(pUseCustomColor, Localize("Custom colors"), *pUseCustomColor, &CustomColorsButton))
 	{
 		*pUseCustomColor = *pUseCustomColor ? 0 : 1;
 		SetNeedSendInfo();
-	}
-
-	static CButtonContainer s_RandomizeColors; // bestclient
-	if(*pUseCustomColor && DoButton_Menu(&s_RandomizeColors, "Random Colors", 0, &RandomColorsButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f)))
-	{
-		if(m_Dummy)
-		{
-			g_Config.m_ClDummyColorBody = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1).Pack(false);
-			g_Config.m_ClDummyColorFeet = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1).Pack(false);
-		}
-		else
-		{
-			g_Config.m_ClPlayerColorBody = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1).Pack(false);
-			g_Config.m_ClPlayerColorFeet = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1).Pack(false);
-		}
-		SetNeedSendInfo(); // bestclient
 	}
 
 	// Custom color pickers // bestclient
@@ -506,10 +476,8 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 		{
 			CTeeRenderInfo Info = OwnSkinInfo;
 			Info.Apply(pSkin);
-			vec2 OffsetToMid;
-			CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Info, OffsetToMid);
-			const vec2 TeeRenderPos = vec2(Button.x + Button.w / 2.0f, Button.y + Button.h / 2 + OffsetToMid.y);
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &Info, *pEmote, vec2(1.0f, 0.0f), TeeRenderPos);
+			BestClientSetSkinPreview(Info, Client()->LocalTime()); // bestclient
+			RenderTools()->RenderIdleTeeAtCenter(&Info, vec2(Button.x + Button.w / 2.0f, Button.y + Button.h / 2), *pEmote);
 		}
 
 		{
@@ -598,7 +566,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 		Storage()->CreateFolder("skins", IStorage::TYPE_SAVE);
 		Client()->ViewFile(aBuf);
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_DirectoryButton, &DirectoryButton, Localize("Open the directory to add custom skins"));
+	Ui()->DoToolTip(&s_DirectoryButton, &DirectoryButton, Localize("Open the directory to add custom skins"));
 
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);

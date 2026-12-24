@@ -38,7 +38,6 @@
 #include "components/bestclient/demo_tee_editor.h" // bestclient
 #include "components/bestclient/edgehelper.h" // bestclient
 #include "components/bestclient/ego_finished_maps.h" // bestclient
-#include "components/bestclient/legit_finished_maps.h" // bestclient
 #include "components/bestclient/ego_tiles_prediction.h" // bestclient
 #include "components/bestclient/fast_actions.h" // bestclient
 #include "components/bestclient/fast_practice.h" // bestclient
@@ -47,6 +46,7 @@
 #include "components/bestclient/gradient.h" // bestclient
 #include "components/bestclient/jelly_tee.h" // bestclient
 #include "components/bestclient/keystrokes.h" // bestclient
+#include "components/bestclient/legit_finished_maps.h" // bestclient
 #include "components/bestclient/music_player.h" // bestclient
 #include "components/bestclient/optimizer.h" // bestclient
 #include "components/bestclient/process_priority.h" // bestclient
@@ -59,14 +59,15 @@
 // bestclient
 #include "components/bestclient/automargin.h" // bestclient
 #include "components/bestclient/chat_bubbles.h" // bestclient
-#include "components/bestclient/chat_media.h" // bestclient
 #include "components/bestclient/clientindicator/client_indicator.h" // bestclient
 #include "components/bestclient/cloud_input.h" // bestclient
 #include "components/bestclient/cursor_trail.h" // bestclient
-#include "components/bestclient/gif_bubbles.h" // bestclient
 #include "components/bestclient/hud_editor.h" // bestclient
+#include "components/bestclient/meow_input.h" // bestclient
+#include "components/bestclient/next_input.h" // bestclient
 #include "components/bestclient/physicball.h" // bestclient
 #include "components/bestclient/show_points.h" // bestclient
+#include "components/bestclient/snow_input.h" // bestclient
 #include "components/bestclient/spec_pause_radio.h" // bestclient
 #include "components/bestclient/twitch_chat.h" // bestclient
 #include "components/bestclient/ui_animations.h" // bestclient
@@ -95,6 +96,9 @@
 #include "components/infomessages.h"
 #include "components/items.h"
 #include "components/key_binder.h"
+// bestclient
+#include <game/client/components/bestclient/training/training_client.h>
+// bestclient
 #include "components/local_server.h"
 #include "components/mapimages.h"
 #include "components/maplayers.h"
@@ -129,7 +133,6 @@
 #include "components/tclient/tclient.h"
 #include "components/tclient/trails.h"
 #include "components/tclient/warlist.h"
-#include "components/tooltips.h"
 #include "components/touch_controls.h"
 #include "components/voting.h"
 
@@ -218,7 +221,10 @@ class CGameClient : public IGameClient
 {
 public:
 	friend class CTClient;
-	friend class CFastPractice; // bestclient
+	// bestclient
+	friend class CFastPractice;
+	void EvolveCharacter(CNetObj_Character *pCharacter, int Tick);
+	// bestclient
 	friend class CDemoTeeEditor; // bestclient
 
 	// all components
@@ -256,6 +262,9 @@ public:
 	CFastActions m_FastActions; // bestclient
 	CSnapTap m_SnapTap; // bestclient
 	CCloudInput m_CloudInput; // bestclient
+	BcInputs::CMeowInput m_MeowInput; // bestclient
+	BcInputs::CNextInput m_NextInput;
+	BcInputs::CSnowInput m_SnowInput; // bestclient
 	CFastPractice m_FastPractice; // bestclient
 	CDemoTeeEditor m_DemoTeeEditor; // bestclient
 	CBcAutoMargin m_BcAutoMargin; // bestclient
@@ -289,10 +298,8 @@ public:
 	CHudEditor m_HudEditor; // bestclient
 	CChatBubbles m_ChatBubbles; // bestclient
 	CPhysicBalls m_PhysicBalls; // bestclient
-	CChatMedia m_ChatMedia; // bestclient
 	CCursorTrail m_CursorTrail; // bestclient
 	CBcUiAnimations m_BcUiAnimations; // bestclient
-	CGifBubbles m_GifBubbles; // bestclient
 	CImportantAlert m_ImportantAlert;
 	CDebugHud m_DebugHud;
 	CControls m_Controls;
@@ -323,10 +330,10 @@ public:
 
 	CRaceDemo m_RaceDemo;
 	CGhost m_Ghost;
-
-	CTooltips m_Tooltips;
-
 	CLocalServer m_LocalServer;
+	// bestclient
+	CTrainingClient m_Training;
+	// bestclient
 
 	// TClient Components
 	CSkinProfiles m_SkinProfiles;
@@ -359,7 +366,7 @@ public:
 		int64_t m_RenderTicks = 0;
 	};
 
-	std::unordered_map<const class CComponent *, CCompTiming> m_mCompTiming;
+	std::unordered_map<const class CComponent *, CCompTiming> m_CompTimings;
 	int m_PerfFrames = 0;
 
 private:
@@ -588,6 +595,14 @@ public:
 	};
 
 	CSnapState m_Snap;
+	// bestclient
+	CSnapState::CSpectateInfo m_PracticeSpecInfo{};
+	CSnapState::CCharacterInfo m_aPracticeViews[NUM_DUMMIES]{};
+	const CSnapState::CCharacterInfo &ViewCharacter(int Id) const;
+	const CNetObj_Character *ViewLocalCharacter() const;
+	bool ViewFrozen(int Id) const;
+	const CSnapState::CSpectateInfo &ViewSpecInfo() const;
+	// bestclient
 	int m_aLocalTuneZone[NUM_DUMMIES]; // current tunezone (0-255)
 	bool m_aReceivedTuning[NUM_DUMMIES]; // was tuning message received after zone change
 	int m_aExpectingTuningForZone[NUM_DUMMIES]; // tunezone changed, waiting for tuning for that zone
@@ -772,6 +787,7 @@ public:
 	size_t ComponentCount() const { return m_vpAll.size(); }
 
 	// hooks
+	void OnMapLoaded() override; // bestclient
 	void OnConnected() override;
 	void OnRender() override;
 	std::unique_ptr<IGameClient> CreateReplayScene() override;
@@ -829,7 +845,7 @@ public:
 	void RefreshSkins(int SkinDescriptorFlags);
 	void OnSkinUpdate(const char *pSkinName);
 	std::shared_ptr<CManagedTeeRenderInfo> CreateManagedTeeRenderInfo(const CTeeRenderInfo &TeeRenderInfo, const CSkinDescriptor &SkinDescriptor);
-	std::shared_ptr<CManagedTeeRenderInfo> CreateManagedTeeRenderInfo(const CClientData &Client);
+	std::shared_ptr<CManagedTeeRenderInfo> CreateManagedTeeRenderInfo(const CClientData &Client, int ClientId = -1); // bestclient
 	void CollectManagedTeeRenderInfos(const std::function<void(const char *pSkinName)> &ActiveSkinAcceptor);
 
 	void RenderShutdownMessage() override;
@@ -861,6 +877,14 @@ public:
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;
 	bool IsCloudInputMode() const; // bestclient
 	bool IsFastInputLocalClient(int ClientId) const; // bestclient
+	bool IsMeowClientInputMode() const; // bestclient
+	const CNetObj_PlayerInput &FastInput(int Dummy) const;
+	int MeowClientSelfTicks(bool SnowHookLogic) const;
+	int MeowClientOthersTicks(bool SnowHookLogic) const;
+	vec2 GetMeowClientFastPos(int ClientId);
+	vec2 GetMeowClientSmoothPos(int ClientId);
+	vec2 GetMeowClientFreezePos(int ClientId);
+	void ApplySnowRenderOffset(bool Local, bool HookLogic, bool HookLinked, int &Tick, float &Intra) const; // bestclient
 
 	int m_aNextChangeInfo[NUM_DUMMIES];
 
@@ -931,6 +955,7 @@ public:
 	bool CanDisplayWarning() const override;
 	// bestclient
 	const char *LocalPlayerSkinName() const override;
+	bool IsSnapshotMapReady() const override;
 	// bestclient
 
 	IMap *Map() override { return m_pMap.get(); }
@@ -1167,7 +1192,7 @@ private:
 	void UpdatePrediction();
 	void UpdateSpectatorCursor();
 	void UpdateRenderedCharacters();
-	void HandlePredictedEvents(int Tick);
+	void HandlePredictedEvents(int Tick, CGameWorld &World); // bestclient
 
 	void OnInput(const IInput::CEvent &Event);
 
@@ -1186,6 +1211,7 @@ private:
 	CTuningParams *TuningList() { return m_aTuningList; }
 
 	float m_LastShowDistanceZoom;
+	ivec2 m_aLastPracticeViewOffset[NUM_DUMMIES]{}; // bestclient
 	float m_LastZoom;
 	float m_LastScreenAspect;
 	float m_LastDeadzone;

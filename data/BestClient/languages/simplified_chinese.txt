@@ -23,38 +23,6 @@ Choose Better UI
 == 选择改进界面
 
 [BestClient]
-Chat Media
-== 聊天媒体
-
-[BestClient]
-Render media previews from chat links
-== 显示聊天链接的媒体预览
-
-[BestClient]
-Show photos in chat media
-== 在聊天媒体中显示图片
-
-[BestClient]
-Show GIFs in chat media
-== 在聊天媒体中显示 GIF
-
-[BestClient]
-Content filtering
-== 内容过滤
-
-[BestClient]
-Allowed media domains
-== 允许的媒体域名
-
-[BestClient]
-Media preview width
-== 媒体预览宽度
-
-[BestClient]
-Hide media bind
-== 隐藏媒体按键
-
-[BestClient]
 Visuals
 == 视觉
 
@@ -135,8 +103,52 @@ Display max FPS
 == 显示最高 FPS
 
 [BestClient]
-Bestclient discord rpc (restart requires)
-== BestClient Discord RPC（需要重启）
+Discord RPC
+== Discord RPC
+
+[BestClient]
+Enable Discord RPC
+== 启用 Discord RPC
+
+[BestClient]
+Show nickname and skin in Discord
+== 在 Discord 中显示昵称和皮肤
+
+[BestClient]
+Show map and player count in Discord
+== 在 Discord 中显示地图和玩家人数
+
+[BestClient]
+Discord logo mode
+== Discord 徽标模式
+
+[BestClient]
+Discord logo style
+== Discord 徽标样式
+
+[BestClient]
+Modern
+== 现代
+
+[BestClient]
+Default
+== 默认
+
+[BestClient]
+Gold
+== 金色
+
+[BestClient]
+Pink
+== 粉色
+
+[BestClient]
+Blue
+== 蓝色
+
+[BestClient]
+Purple
+== 紫色
 
 [BestClient]
 Bind/Emote wheel scale
@@ -1435,6 +1447,10 @@ Client Indicator
 == 客户端标识
 
 [BestClient]
+Detect RushieClient
+== 识别 RushieClient
+
+[BestClient]
 Show indicator in name plates
 == 在名牌中显示标识
 
@@ -2213,6 +2229,10 @@ Medium
 [BestClient]
 Hard
 == 困难
+
+[BestClient]
+Download queue full
+== 下载队列已满
 
 [Gradient]
 Apply to

@@ -10,17 +10,19 @@
 #include <engine/shared/config.h>
 // bestclient
 #include <engine/updater.h>
+
 #include <SDL.h>
 // bestclient
 
+#include <game/client/bc_menu_badges.h> // bestclient
 #include <game/client/components/menu_background.h>
 #include <game/client/gameclient.h>
 #include <game/client/ui.h>
 #include <game/client/ui_listbox.h> // bestclient
 // bestclient
+#include <game/client/components/bestclient/settings_search.h>
 #include <game/client/components/bestclient/ui_theme/settings_nav.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
-#include <game/client/components/bestclient/settings_search.h>
 // bestclient
 #include <game/localization.h>
 
@@ -108,7 +110,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 	// bestclient
 	MainView.Margin(20.0f, &MainView);
 
-	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate || m_NeedRestartDiscord; // bestclient
+	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate; // bestclient
 	if(NeedRestart)
 	{
 		MainView.HSplitBottom(20.0f, &MainView, &RestartBar);
@@ -152,7 +154,9 @@ void CMenus::RenderSettings(CUIRect MainView)
 			Localize("BestClient"), // bestclient
 			Localize("Profiles"), // TClient
 			Localize("Configs"), // TClient
-			Localize("Credits")};
+			Localize("Credits"), // bestclient
+			BcLocalize("Training")};
+		const float TabHeight = std::min(36.0f, (TabBar.h - 14.0f) / (SETTINGS_LENGTH - 2)); // bestclient
 		static CButtonContainer s_aTabButtons[SETTINGS_LENGTH];
 		const int TabCorners = NavOnLeft ? IGraphics::CORNER_L : IGraphics::CORNER_R;
 
@@ -160,14 +164,20 @@ void CMenus::RenderSettings(CUIRect MainView)
 		{
 			if(i == SETTINGS_LANGUAGE || i == SETTINGS_PLAYER) // bestclient
 				continue; // bestclient
-			TabBar.HSplitTop(10.0f, nullptr, &TabBar);
-			TabBar.HSplitTop(26.0f, &Button, &TabBar);
 			// bestclient
+			TabBar.HSplitTop(TabHeight * 0.25f, nullptr, &TabBar);
+			TabBar.HSplitTop(TabHeight * 0.75f, &Button, &TabBar);
 			const bool ExploreLock = m_AssetsEditorState.m_Open && m_AssetsEditorState.m_ExploreSide >= 0;
 			const bool AssetsTab = i == SETTINGS_ASSETS;
 			if(DoButton_MenuTab(&s_aTabButtons[i], apTabs[i], g_Config.m_UiSettingsPage == i, &Button, TabCorners, &m_aAnimatorsSettingsTab[i], nullptr, nullptr, nullptr, 10.0f, nullptr, true, IGraphics::CORNER_NONE, -1.0f, ExploreLock && !AssetsTab ? 0.35f : 1.0f) && (!ExploreLock || AssetsTab))
-			// bestclient
+				// bestclient
 				g_Config.m_UiSettingsPage = i;
+			// bestclient
+			if(i == SETTINGS_BESTCLIENT)
+				GameClient()->m_BestClient.RenderSeasonalBestClientTabOrnament(Button, &m_aAnimatorsSettingsTab[i]);
+			// bestclient
+			if(i == SETTINGS_TRAINING) // bestclient
+				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), Button, 2.0f, BcLocalize("NEW")); // bestclient
 		}
 		// bestclient
 	}

@@ -7,6 +7,10 @@
 #define MACRO_CONFIG_STR(Name, ScriptName, Len, Def, Save, Desc) ;
 #endif
 
+// Client-side skin
+MACRO_CONFIG_STR(BcPlayerClientSideSkin, bc_player_client_side_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Local skin override for the player")
+MACRO_CONFIG_STR(BcDummyClientSideSkin, bc_dummy_client_side_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Local skin override for the dummy")
+
 // Frozen skin
 MACRO_CONFIG_STR(BcFrozenSkin, bc_frozen_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Skin to show on frozen players, empty keeps the default behavior")
 MACRO_CONFIG_INT(BcFrozenSkinDarken, bc_frozen_skin_darken, 0, 0, 70, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Darken the frozen skin override (0 - normal, 70 - max darkened)")
@@ -28,7 +32,7 @@ MACRO_CONFIG_STR(BcTranslateIncomingSource, bc_translate_incoming_source, 16, "a
 MACRO_CONFIG_STR(BcTranslateIncomingIgnoreLanguages, bc_translate_incoming_ignore_languages, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Source languages that should not be auto-translated")
 MACRO_CONFIG_STR(BcTranslateOutgoingSource, bc_translate_outgoing_source, 16, "auto", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Source language for outgoing chat translation")
 MACRO_CONFIG_STR(BcTranslateOutgoingTarget, bc_translate_outgoing_target, 16, "en", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Target language for outgoing chat translation")
-MACRO_CONFIG_INT(BcTranslateOutgoingStripPunctuation, bc_translate_outgoing_strip_punctuation, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Remove apostrophes from translated outgoing chat messages")
+MACRO_CONFIG_INT(BcTranslateOutgoingStripPunctuation, bc_translate_outgoing_strip_punctuation, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Remove punctuation from translated outgoing chat messages")
 MACRO_CONFIG_INT(BcTranslateShiftClickTarget, bc_translate_shift_click_target, 2, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Shift+click translate icon toggles: 0 others, 1 yours, 2 both")
 MACRO_CONFIG_INT(BcTranslateMessageButton, bc_translate_message_button, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show a translate button to the right of other players' chat messages")
 
@@ -50,7 +54,19 @@ MACRO_CONFIG_INT(BcCustomAspectRatioNum, bc_custom_aspect_ratio_num, 0, 0, 10000
 MACRO_CONFIG_INT(BcCustomAspectRatioDen, bc_custom_aspect_ratio_den, 0, 0, 100000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom aspect ratio denominator (height), 0=unset")
 MACRO_CONFIG_INT(BcCustomAspectRatioCursorNative, bc_custom_aspect_ratio_cursor_native, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Keep ingame cursor movement as if the aspect ratio was not stretched")
 
+// Watermark
+MACRO_CONFIG_INT(BcWatermark, bc_watermark, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowName, bc_watermark_show_name, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the player name in the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowPing, bc_watermark_show_ping, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show ping in the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowFps, bc_watermark_show_fps, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show FPS in the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowTime, bc_watermark_show_time, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show local time in the HUD watermark")
+
 // Visuals QoL
+MACRO_CONFIG_INT(BcAnimatedSkin, bc_animated_skin, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show an animated media overlay on your own tee")
+MACRO_CONFIG_STR(BcAnimatedSkinFile, bc_animated_skin_file, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Selected media file in animated_skins")
+MACRO_CONFIG_INT(BcSharedGunpacks, bc_shared_gunpacks, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Share your game skin and show other players' shared weapons and hooks")
+MACRO_CONFIG_STR(BcSharedGunpacksUrl, bc_shared_gunpacks_url, 181, "https://shared.bestclient.fun", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Shared Gunpacks service origin (HTTPS, or literal loopback HTTP for testing)")
+MACRO_CONFIG_INT(BcSkipMotd, bc_skip_motd, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the server MOTD popup when joining")
 MACRO_CONFIG_INT(BcShowTeeCoords, bc_show_tee_coords, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show each tee's X coordinate above it")
 MACRO_CONFIG_INT(BcShowRealHitbox, bc_show_real_hitbox, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show a dot at the center of your real hitbox")
 MACRO_CONFIG_COL(BcShowRealHitboxColor, bc_show_real_hitbox_color, 0xFFFFFFFFU, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Color of the real hitbox center dot")
@@ -66,11 +82,18 @@ MACRO_CONFIG_INT(BcWheelScale, bc_wheel_scale, 100, 50, 100, CFGFLAG_CLIENT | CF
 MACRO_CONFIG_INT(UiScale, ui_scale, 100, 50, 110, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Global UI scale in percent")
 
 // Discord RPC
-MACRO_CONFIG_INT(BcDiscordRPC, bc_discord_rpc, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable bestclient discord rpc (restart requires)")
+MACRO_CONFIG_INT(BcDiscordRPC, bc_discord_rpc, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable BestClient Discord Rich Presence")
+MACRO_CONFIG_INT(BcDiscordRPCShowNick, bc_discord_rpc_show_nick, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show nickname and skin in Discord Rich Presence")
+MACRO_CONFIG_INT(BcDiscordRPCShowMap, bc_discord_rpc_show_map, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show map and player count in Discord Rich Presence")
+MACRO_CONFIG_INT(BcDiscordRPCModernLogo, bc_discord_rpc_modern_logo, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use a Modern logo in Discord Rich Presence")
+MACRO_CONFIG_INT(BcDiscordRPCLogoStyle, bc_discord_rpc_logo_style, 0, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Modern logo style in Discord Rich Presence")
 
 // Physic Balls
 MACRO_CONFIG_STR(BcPhysicBallsSkin, bc_physic_balls_skin, 24, "volleyball", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Base skin for physic balls")
 MACRO_CONFIG_INT(BcPhysicBallsSpawnCount, bc_physic_balls_spawn_count, 1, 1, 50, CFGFLAG_CLIENT | CFGFLAG_SAVE, "How many physic balls to spawn per action")
+
+// Menu cursor
+MACRO_CONFIG_INT(BcAbsoluteCursor, absolute_cursor, 0, 0, 1, CFGFLAG_CLIENT, "Use the system cursor in menus")
 
 // Cursor trail
 MACRO_CONFIG_INT(BcCursorTrail, bc_cursor_trail, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable cursor trail")
@@ -100,6 +123,12 @@ MACRO_CONFIG_INT(BcCameraDrift, bc_camera_drift, 0, 0, 1, CFGFLAG_CLIENT | CFGFL
 MACRO_CONFIG_INT(BcCameraDriftAmount, bc_camera_drift_amount, 50, 1, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Amount of camera drift during demo playback")
 MACRO_CONFIG_INT(BcCameraDriftSmoothness, bc_camera_drift_smoothness, 20, 1, 20, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Smoothness of camera drift during demo playback")
 MACRO_CONFIG_INT(BcCameraDriftReverse, bc_camera_drift_reverse, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Reverse camera drift direction during demo playback")
+
+// Dynamic Camera
+MACRO_CONFIG_INT(BcDynamicCamera, bc_dynamic_camera, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tilt the game world in the direction of horizontal movement")
+MACRO_CONFIG_INT(BcDynamicCameraStrength, bc_dynamic_camera_strength, 6, 1, 30, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum Dynamic Camera tilt in degrees")
+MACRO_CONFIG_INT(BcDynamicCameraSpeed, bc_dynamic_camera_speed, 5, 1, 10, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Speed of Dynamic Camera tilt transitions")
+
 // Freeview Numpad Camera (spectator/demo playback)
 MACRO_CONFIG_INT(BcFreeviewNumpad, bc_freeview_numpad, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable numpad camera movement in freeview/spectator mode")
 MACRO_CONFIG_INT(BcFreeviewSpeed, bc_freeview_speed, 180, 1, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Freeview camera movement speed")
@@ -118,7 +147,7 @@ MACRO_CONFIG_INT(BcToggleSmallSens, bc_toggle_small_sens, 0, 0, 1, CFGFLAG_CLIEN
 
 // Inputs
 MACRO_CONFIG_INT(BcInputDebounce, bc_input_debounce, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Preserve button presses shorter than one simulation tick")
-MACRO_CONFIG_INT(BcInputs, bc_inputs, 0, 0, 6, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Input prediction mode (0 = off, 1 = fast, 2 = best, 3 = saiko, 4 = delta, 5 = f, 6 = cloud)")
+MACRO_CONFIG_INT(BcInputs, bc_inputs, 0, 0, 9, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Input prediction mode (0 = off, 1 = fast, 2 = best, 3 = saiko, 4 = delta, 5 = f, 6 = cloud, 7 = meow, 8 = snow, 9 = next)")
 MACRO_CONFIG_INT(BcBestInputAmount, bc_best_input_amount, 0, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input prediction amount in 0.01 ticks")
 MACRO_CONFIG_INT(BcBestInputSmoothing, bc_best_input_smoothing, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input smoothing amount (0-100%)")
 MACRO_CONFIG_INT(BcBestInputLatencyComp, bc_best_input_latency_comp, 0, 0, 50, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input latency compensation (0-50%)")
@@ -132,6 +161,14 @@ MACRO_CONFIG_INT(BcFInputAmount, bc_f_input_amount, 0, 0, 5000, CFGFLAG_CLIENT |
 MACRO_CONFIG_INT(BcFInputOthers, bc_f_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply F input to other tees")
 MACRO_CONFIG_INT(BcCloudInputAmount, bc_cloud_input_amount, 0, 0, 500, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Cloud input amount in 0.01 ticks")
 MACRO_CONFIG_INT(BcCloudInputOthers, bc_cloud_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply cloud input to other tees")
+MACRO_CONFIG_INT(BcMeowInputAmount, bc_meow_input_amount, 0, 0, 5000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Meow input amount in millionths of a tick")
+MACRO_CONFIG_INT(BcMeowInputOthers, bc_meow_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Meow input to other tees")
+MACRO_CONFIG_INT(BcSnowInputAmount, bc_snow_input_amount, 0, 0, 500, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Snow input amount in 0.01 ticks")
+MACRO_CONFIG_INT(BcSnowInputHookAmountEnabled, bc_snow_input_hook_amount_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Set a separate Snow input amount for hooks")
+MACRO_CONFIG_INT(BcSnowInputHookAmount, bc_snow_input_hook_amount, 37, 1, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Snow input hook amount in milliseconds")
+MACRO_CONFIG_INT(BcSnowInputOthers, bc_snow_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Snow input to other tees")
+MACRO_CONFIG_INT(BcNextInputAmount, bc_next_input_amount, 0, 0, 500, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Next input amount in 0.01 ticks")
+MACRO_CONFIG_INT(BcNextInputOthers, bc_next_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Next input to other tees")
 MACRO_CONFIG_INT(BcAutoMargin, bc_auto_margin, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto margin")
 
 // MuteOthers
@@ -149,6 +186,27 @@ MACRO_CONFIG_INT(BcFastActions, bc_fast_actions, 1, 0, 1, CFGFLAG_CLIENT | CFGFL
 // Snap Tap
 MACRO_CONFIG_INT(BcSnapTap, bc_snap_tap, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Snap Tap for opposite left/right inputs")
 MACRO_CONFIG_INT(BcSnapTapDelay, bc_snap_tap_delay, 0, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Snap Tap direction switch delay in milliseconds (0 = off)")
+
+// Enchantment
+MACRO_CONFIG_INT(BcEnchantment, bc_enchantment, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable enchantment glint")
+MACRO_CONFIG_INT(BcEnchantmentSkin, bc_enchantment_skin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchant player skins")
+MACRO_CONFIG_INT(BcEnchantmentWeapon, bc_enchantment_weapon, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchant held weapons")
+MACRO_CONFIG_INT(BcEnchantmentPlayers, bc_enchantment_players, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchantment targets (0: self, 1: other players, 2: all players)")
+MACRO_CONFIG_COL(BcEnchantmentColor, bc_enchantment_color, 0xFFB8DBA5U, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Enchantment tint and opacity")
+MACRO_CONFIG_INT(BcEnchantmentPattern, bc_enchantment_pattern, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint pattern (0: classic, 1: stripes, 2: waves, 3: sparks)")
+MACRO_CONFIG_INT(BcEnchantmentDensity, bc_enchantment_density, 2, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern repeats across a sprite")
+MACRO_CONFIG_INT(BcEnchantmentAngle, bc_enchantment_angle, 35, 0, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern angle in degrees")
+MACRO_CONFIG_INT(BcEnchantmentSize, bc_enchantment_size, 100, 50, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint stroke width or spark size in percent")
+MACRO_CONFIG_INT(BcEnchantmentSpeed, bc_enchantment_speed, 100, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint animation speed in percent")
+MACRO_CONFIG_INT(BcEnchantmentWeaponPlayers, bc_enchantment_weapon_players, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchantment targets (0: self, 1: other players, 2: all players)")
+MACRO_CONFIG_COL(BcEnchantmentWeaponColor, bc_enchantment_weapon_color, 0xFFB8DBA5U, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Enchantment tint and opacity")
+MACRO_CONFIG_INT(BcEnchantmentWeaponPattern, bc_enchantment_weapon_pattern, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint pattern (0: classic, 1: stripes, 2: waves, 3: sparks)")
+MACRO_CONFIG_INT(BcEnchantmentWeaponDensity, bc_enchantment_weapon_density, 2, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern repeats across a sprite")
+MACRO_CONFIG_INT(BcEnchantmentWeaponAngle, bc_enchantment_weapon_angle, 35, 0, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern angle in degrees")
+MACRO_CONFIG_INT(BcEnchantmentWeaponSize, bc_enchantment_weapon_size, 100, 50, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint stroke width or spark size in percent")
+MACRO_CONFIG_INT(BcEnchantmentWeaponSpeed, bc_enchantment_weapon_speed, 100, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint animation speed in percent")
+MACRO_CONFIG_INT(BcEnchantmentBlur, bc_enchantment_blur, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Skin glint blur strength")
+MACRO_CONFIG_INT(BcEnchantmentWeaponBlur, bc_enchantment_weapon_blur, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Weapon glint blur strength")
 
 // Jelly tee
 MACRO_CONFIG_INT(BcJellyTee, bc_jelly_tee, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable jelly tee deformation")
@@ -244,6 +302,7 @@ MACRO_CONFIG_INT(BcSettingsNavExpanded, bc_settings_nav_expanded, 0, 0, 7, CFGFL
 
 // UI Themes
 MACRO_CONFIG_INT(BcUiThemes, bc_ui_themes, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable UI Themes")
+MACRO_CONFIG_INT(BcSeasonalDecorations, bc_seasonal_decorations, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable seasonal menu decorations")
 MACRO_CONFIG_INT(BcUiThemeElement, bc_ui_theme_element, 0, 0, 10, CFGFLAG_CLIENT, "Selected UI Themes custom element")
 MACRO_CONFIG_INT(BcCustomUiBackground, bc_custom_ui_background, 0, 0, 1, CFGFLAG_CLIENT, "Enable colorable UI background")
 MACRO_CONFIG_INT(BcCustomUiGradientAnimateSpeed, bc_custom_ui_gradient_animate_speed, 35, 0, 100, CFGFLAG_CLIENT, "UI Themes gradient animate speed")
@@ -339,6 +398,7 @@ MACRO_CONFIG_INT(BcServerMapPreview, bc_server_map_preview, 1, 0, 1, CFGFLAG_CLI
 MACRO_CONFIG_INT(BrFilterBestclient, br_filter_bestclient, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Filter out servers with no BestClient users")
 
 // Client Indicator
+MACRO_CONFIG_INT(BcClientIndicatorDetectOtherClients, bc_client_indicator_detect_other_clients, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Detect RushieClient using skin color markers")
 MACRO_CONFIG_INT(BcClientIndicatorVersions, bc_client_indicator_versions, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show versions tab in BestClient server browser panel")
 MACRO_CONFIG_INT(DbgClientIndicator, dbg_client_indicator, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Debug logging for BestClient indicator (1=verbose, 2=dump all UDP packet bytes sent/received)")
 MACRO_CONFIG_INT(BcNameplateClientIndicatorOffsetX, bc_nameplate_client_indicator_offset_x, 0, -400, 400, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Horizontal offset for the client indicator in nameplates")
@@ -373,14 +433,6 @@ MACRO_CONFIG_INT(BcOptimizerFpsFogCullMapTiles, bc_optimizer_fps_fog_cull_map_ti
 // Process priority (from Entity-Client)
 MACRO_CONFIG_INT(BcHighProcessPriority, bc_high_process_priority, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Set DDNets process priority to high")
 MACRO_CONFIG_INT(BcDiscordNormalProcessPriority, bc_discord_normal_process_priority, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Set Discord process priority to normal")
-
-// Chat media
-MACRO_CONFIG_INT(BcChatMediaPreview, bc_chat_media_preview, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Render media previews from chat links")
-MACRO_CONFIG_INT(BcChatMediaPhotos, bc_chat_media_photos, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Render photo previews from chat links")
-MACRO_CONFIG_INT(BcChatMediaGifs, bc_chat_media_gifs, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Render GIF and animated media previews from chat links")
-MACRO_CONFIG_INT(BcChatMediaContentFilter, bc_chat_media_content_filter, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Allow chat media previews only from configured domains")
-MACRO_CONFIG_STR(BcChatMediaAllowedDomains, bc_chat_media_allowed_domains, 512, "tenor.com; imgur.com; giphy.com; gifs.teeworlds.xyz", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Semicolon-separated allowlist for chat media domains")
-MACRO_CONFIG_INT(BcChatMediaPreviewMaxWidth, bc_chat_media_preview_max_width, 220, 120, 400, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum width of chat media previews")
 
 // Chat bubbles (above players)
 MACRO_CONFIG_INT(BcChatBubbles, bc_chat_bubbles, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show chat bubbles above players")

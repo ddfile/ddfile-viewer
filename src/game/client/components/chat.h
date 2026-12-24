@@ -13,7 +13,6 @@
 #include <generated/protocol7.h>
 
 #include <game/client/component.h>
-#include <game/client/components/bestclient/chat_media.h> // bestclient
 #include <game/client/components/hud_layout.h> // bestclient
 #include <game/client/lineinput.h>
 #include <game/client/render.h>
@@ -21,7 +20,8 @@
 #include <game/client/ui_rect.h> // bestclient
 
 #include <algorithm> // bestclient
-
+#include <memory>
+#include <optional> // bestclient
 #include <vector>
 
 class CTranslateResponse
@@ -81,9 +81,6 @@ class CChat : public CComponent
 		int m_TimesRepeated;
 
 		std::shared_ptr<CTranslateResponse> m_pTranslateResponse;
-		// bestclient
-		SChatMediaLine m_Media;
-		// bestclient
 	};
 
 	bool m_PrevScoreBoardShowed;
@@ -175,6 +172,7 @@ class CChat : public CComponent
 	struct CHistoryEntry
 	{
 		int m_Team;
+		bool m_LocalPractice; // bestclient
 		char m_aText[1];
 	};
 	CHistoryEntry *m_pHistoryEntry;
@@ -231,7 +229,6 @@ class CChat : public CComponent
 	// bestclient
 	friend class CChatBubbles;
 	friend class CChatQoL;
-	friend class CChatMedia;
 	friend class CChatScroll;
 	// bestclient
 

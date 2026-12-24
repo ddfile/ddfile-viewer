@@ -75,7 +75,6 @@ CMenus::CMenus()
 	m_NeedRestartGraphics = false;
 	m_NeedRestartSound = false;
 	m_NeedRestartUpdate = false; // bestclient
-	m_NeedRestartDiscord = false; // bestclient
 	m_NeedSendinfo = false;
 	m_NeedSendDummyinfo = false;
 	m_MenuActive = true;
@@ -597,7 +596,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			Client()->Quit();
 		}
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_QuitButton, &Button, Localize("Quit"));
+	Ui()->DoToolTip(&s_QuitButton, &Button, Localize("Quit"));
 
 	Box.VSplitRight(10.0f, &Box, nullptr);
 	Box.VSplitRight(33.0f, &Box, &Button);
@@ -606,7 +605,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	{
 		NewPage = PAGE_SETTINGS;
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_SettingsButton, &Button, Localize("Settings"));
+	Ui()->DoToolTip(&s_SettingsButton, &Button, Localize("Settings"));
 
 	Box.VSplitRight(10.0f, &Box, nullptr);
 	Box.VSplitRight(33.0f, &Box, &Button);
@@ -615,7 +614,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	{
 		g_Config.m_ClEditor = 1;
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_EditorButton, &Button, Localize("Editor"));
+	Ui()->DoToolTip(&s_EditorButton, &Button, Localize("Editor"));
 
 	auto &Viewer = GameClient()->m_DDFileViewer;
 	if(ClientState == IClient::STATE_ONLINE && Viewer.ShowViewerButton())
@@ -629,7 +628,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			if(const char *pError = Viewer.Open())
 				PopupWarning(Localize("Viewer", "DDFile"), pError, Localize("Ok"), 0s);
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_ViewerButton, &Button, Localize("Viewer", "DDFile"));
+		Ui()->DoToolTip(&s_ViewerButton, &Button, Localize("Viewer", "DDFile"));
 	}
 
 	Box.VSplitRight(10.0f, &Box, nullptr);
@@ -639,7 +638,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	{
 		NewPage = PAGE_DEMOS;
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_DemoButton, &Button, Localize("Demos"));
+	Ui()->DoToolTip(&s_DemoButton, &Button, Localize("Demos"));
 
 	if(Box.w >= 53.0f)
 	{
@@ -651,7 +650,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		{
 			NewPage = PAGE_CHANGELOG;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_ChangelogButton, &Button, BcLocalize("Changelog"));
+		Ui()->DoToolTip(&s_ChangelogButton, &Button, BcLocalize("Changelog"));
 		// bestclient
 	}
 	Box.VSplitRight(10.0f, &Box, nullptr);
@@ -689,7 +688,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		{
 			m_ShowStart = true;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_StartButton, &Button, Localize("Main menu"));
+		Ui()->DoToolTip(&s_StartButton, &Button, Localize("Main menu"));
 
 		// bestclient
 		const float BrowserButtonWidth = 75.0f;
@@ -702,7 +701,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		{
 			NewPage = PAGE_INTERNET;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_InternetButton, &Button, Localize("Internet"));
+		Ui()->DoToolTip(&s_InternetButton, &Button, Localize("Internet"));
 
 		Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
 		static CButtonContainer s_LanButton;
@@ -710,7 +709,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		{
 			NewPage = PAGE_LAN;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_LanButton, &Button, Localize("LAN"));
+		Ui()->DoToolTip(&s_LanButton, &Button, Localize("LAN"));
 
 		Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
 		static CButtonContainer s_FavoritesButton;
@@ -720,7 +719,7 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		{
 			NewPage = PAGE_FAVORITES;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_FavoritesButton, &Button, Localize("Favorites"));
+		Ui()->DoToolTip(&s_FavoritesButton, &Button, Localize("Favorites"));
 
 		const int MaxPage = PAGE_FAVORITES + ServerBrowser()->FavoriteCommunities().size();
 		if(
@@ -756,14 +755,14 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
 			const int Page = PAGE_FAVORITE_COMMUNITY_1 + FavoriteCommunityIndex;
 			const bool IsLastVisibleCommunity = FavoriteCommunityIndex + 1 >= ServerBrowser()->FavoriteCommunities().size() ||
-							   FavoriteCommunityIndex + 1 >= std::size(s_aFavoriteCommunityButtons) ||
-							   Box.w < BrowserButtonWidth;
+							    FavoriteCommunityIndex + 1 >= std::size(s_aFavoriteCommunityButtons) ||
+							    Box.w < BrowserButtonWidth;
 			const int CommunityCorners = IsLastVisibleCommunity ? IGraphics::CORNER_TR : IGraphics::CORNER_NONE;
 			if(DoButton_MenuTab(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], FontIcon::ELLIPSIS, ActivePage == Page, &Button, CommunityCorners, &m_aAnimatorsBigPage[BIT_TAB_FAVORITE_COMMUNITY_1 + FavoriteCommunityIndex], nullptr, nullptr, nullptr, BrowserTabRounding, m_CommunityIcons.Find(pCommunity->Id()), false, IGraphics::CORNER_T, BrowserTabHoverRounding))
 			{
 				NewPage = Page;
 			}
-			GameClient()->m_Tooltips.DoToolTip(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], &Button, pCommunity->Name());
+			Ui()->DoToolTip(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], &Button, pCommunity->Name());
 
 			++FavoriteCommunityIndex;
 			if(FavoriteCommunityIndex >= std::size(s_aFavoriteCommunityButtons))
@@ -853,6 +852,7 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 
 	Ui()->MapScreen();
 
+	CBestClient &BestClient = GameClient()->m_BestClient;
 	if(Client()->DemoPlayer_RenderLoadingBackground())
 		Ui()->MapScreen();
 	else
@@ -860,9 +860,9 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 		// Avoid rendering while loading the menu background as this would otherwise
 		// cause the regular menu background to be rendered for a few frames while
 		// the menu background is not loaded yet.
-		if(GameClient()->m_MenuBackground.IsLoading())
+		if(GameClient()->m_MenuBackground.IsLoading() || BestClient.IsSeasonalMenuBackgroundLoading())
 			return;
-		if(!GameClient()->m_MenuBackground.Render())
+		if(!BestClient.RenderSeasonalMenuBackground(Client()->State()) && !GameClient()->m_MenuBackground.Render())
 			RenderBackground();
 	}
 
@@ -1203,14 +1203,18 @@ void CMenus::Render()
 	else
 	{
 		// bestclient
-		const float MediaScreenHeight = 300.0f;
-		const float MediaScreenWidth = MediaScreenHeight * Graphics()->ScreenAspect();
-		CMenuMediaBackground &MediaBackground = GameClient()->m_BestClient.MenuMediaBackground();
+		CBestClient &BestClient = GameClient()->m_BestClient;
+		CMenuMediaBackground &MediaBackground = BestClient.MenuMediaBackground();
 		MediaBackground.SyncFromConfig(g_Config.m_BcMenuMediaBackground, g_Config.m_BcMenuMediaBackgroundPath);
-		MediaBackground.Update();
-		if(!MediaBackground.Render(MediaScreenWidth, MediaScreenHeight) && !GameClient()->m_MenuBackground.Render())
+		if(!BestClient.RenderSeasonalMenuBackground(ClientState))
 		{
-			RenderBackground();
+			const float MediaScreenHeight = 300.0f;
+			const float MediaScreenWidth = MediaScreenHeight * Graphics()->ScreenAspect();
+			MediaBackground.Update();
+			if(!MediaBackground.Render(MediaScreenWidth, MediaScreenHeight) && !GameClient()->m_MenuBackground.Render())
+			{
+				RenderBackground();
+			}
 		}
 		// bestclient
 		ms_ColorTabbarInactive = ms_ColorTabbarInactiveOutgame;
@@ -1282,10 +1286,10 @@ void CMenus::Render()
 
 			// bestclient
 			const bool AssetsEditorConfirmOpen = m_AssetsEditorState.m_Open &&
-				m_AssetsEditorState.m_ExploreSide < 0 && m_AssetsEditorState.m_ShowExitConfirm &&
-				g_Config.m_UiSettingsPage == SETTINGS_ASSETS;
+							     m_AssetsEditorState.m_ExploreSide < 0 && m_AssetsEditorState.m_ShowExitConfirm &&
+							     g_Config.m_UiSettingsPage == SETTINGS_ASSETS;
 			if(!AssetsEditorConfirmOpen)
-			// bestclient
+				// bestclient
 				RenderMenubar(TabBar, ClientState);
 		}
 		break;
@@ -1346,10 +1350,10 @@ void CMenus::Render()
 
 			// bestclient
 			const bool AssetsEditorConfirmOpen = m_AssetsEditorState.m_Open &&
-				m_AssetsEditorState.m_ExploreSide < 0 && m_AssetsEditorState.m_ShowExitConfirm &&
-				g_Config.m_UiSettingsPage == SETTINGS_ASSETS;
+							     m_AssetsEditorState.m_ExploreSide < 0 && m_AssetsEditorState.m_ShowExitConfirm &&
+							     g_Config.m_UiSettingsPage == SETTINGS_ASSETS;
 			if(!AssetsEditorConfirmOpen)
-			// bestclient
+				// bestclient
 				RenderMenubar(TabBar, ClientState);
 		}
 		break;
@@ -1693,7 +1697,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 				Name.VSplitLeft(2.5f * Name.h, &Icon, &Name);
 				m_CommunityIcons.Render(pIcon, Icon, true);
 				Ui()->DoButtonLogic(&s_CommunityTooltipButtonId, 0, &Icon, BUTTONFLAG_NONE);
-				GameClient()->m_Tooltips.DoToolTip(&s_CommunityTooltipButtonId, &Icon, pCommunity->Name());
+				Ui()->DoToolTip(&s_CommunityTooltipButtonId, &Icon, pCommunity->Name());
 			}
 
 			Ui()->DoLabel(&Label, Localize("Name"), 18.0f, TEXTALIGN_ML);
@@ -2354,18 +2358,18 @@ void CMenus::RenderPopupConnecting(CUIRect Screen)
 		const char *pConnectivityLabel = "";
 		switch(Client()->UdpConnectivity(Client()->ConnectNetTypes()))
 		{
-		case IClient::CONNECTIVITY_UNKNOWN:
+		case IClient::EConnectivity::UNKNOWN:
 			break;
-		case IClient::CONNECTIVITY_CHECKING:
+		case IClient::EConnectivity::CHECKING:
 			pConnectivityLabel = Localize("Trying to determine UDP connectivity…");
 			break;
-		case IClient::CONNECTIVITY_UNREACHABLE:
+		case IClient::EConnectivity::UNREACHABLE:
 			pConnectivityLabel = Localize("UDP seems to be filtered.");
 			break;
-		case IClient::CONNECTIVITY_DIFFERING_UDP_TCP_IP_ADDRESSES:
+		case IClient::EConnectivity::DIFFERING_UDP_TCP_IP_ADDRESSES:
 			pConnectivityLabel = Localize("UDP and TCP IP addresses seem to be different. Try disabling VPN, proxy or network accelerators.");
 			break;
-		case IClient::CONNECTIVITY_REACHABLE:
+		case IClient::EConnectivity::REACHABLE:
 			pConnectivityLabel = Localize("No answer from server yet.");
 			break;
 		}
@@ -2437,19 +2441,19 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 		str_copy(aTitle, Localize("Connected"));
 		switch(Client()->LoadingStateDetail())
 		{
-		case IClient::LOADING_STATE_DETAIL_INITIAL:
+		case IClient::ELoadingStateDetail::INITIAL:
 			str_copy(aLabel1, Localize("Getting game info"));
 			break;
-		case IClient::LOADING_STATE_DETAIL_LOADING_MAP:
+		case IClient::ELoadingStateDetail::LOADING_MAP:
 			str_copy(aLabel1, Localize("Loading map file from storage"));
 			break;
-		case IClient::LOADING_STATE_DETAIL_LOADING_DEMO:
+		case IClient::ELoadingStateDetail::LOADING_DEMO:
 			str_copy(aLabel1, Localize("Loading demo file from storage"));
 			break;
-		case IClient::LOADING_STATE_DETAIL_SENDING_READY:
+		case IClient::ELoadingStateDetail::SENDING_READY:
 			str_copy(aLabel1, Localize("Requesting to join the game"));
 			break;
-		case IClient::LOADING_STATE_DETAIL_GETTING_READY:
+		case IClient::ELoadingStateDetail::GETTING_READY:
 			str_copy(aLabel1, Localize("Sending initial client info"));
 			break;
 		default:
@@ -2573,6 +2577,7 @@ void CMenus::SetActive(bool Active)
 	m_MenuActive = Active;
 	if(!m_MenuActive)
 	{
+		GameClient()->m_BestClient.UpdateAbsoluteMenuCursor(false); // bestclient
 		if(m_NeedSendinfo)
 		{
 			GameClient()->SendInfo(false);
@@ -2600,9 +2605,17 @@ void CMenus::OnShutdown()
 {
 	m_CommunityIcons.Shutdown();
 	// bestclient
-	m_ServerMapPreview.Clear();
+	m_ServerMapPreview.Shutdown();
+	m_AssetCatalog.Shutdown(*this);
 	// bestclient
 }
+
+// bestclient
+void CMenus::OnUpdate()
+{
+	m_AssetCatalog.Update(*this);
+}
+// bestclient
 
 bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 {
@@ -2693,6 +2706,10 @@ void CMenus::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		SetActive(true);
+
+	// bestclient
+	GameClient()->m_BestClient.UpdateAbsoluteMenuCursor(IsActive());
+	// bestclient
 
 	if(Client()->State() == IClient::STATE_ONLINE && GameClient()->m_ServerMode == CGameClient::SERVERMODE_PUREMOD)
 	{

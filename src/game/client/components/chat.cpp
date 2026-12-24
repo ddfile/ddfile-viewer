@@ -35,7 +35,6 @@
 #include <game/localization.h>
 
 #include <algorithm> // bestclient
-#include <string> // bestclient
 
 char CChat::ms_aDisplayText[MAX_CHAT_LENGTH] = "";
 
@@ -61,7 +60,6 @@ void CChat::CLine::Reset(CChat &This)
 	m_CustomColor = std::nullopt;
 	m_BcCopyAsLoad = false;
 	m_BcSavesChat = false;
-	This.GameClient()->m_ChatMedia.ResetLine(m_Media, This.Graphics());
 	// bestclient
 }
 
@@ -364,9 +362,16 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 	(void)Active;
 
 	static const std::vector<STranslateLanguage> s_vSourceLanguages = {
-		{"Auto", "auto"}, {"Russian", "ru"}, {"English", "en"}, {"German", "de"},
-		{"French", "fr"}, {"Spanish", "es"}, {"Polish", "pl"}, {"Chinese", "zh"},
-		{"Portuguese", "pt"}, {"Turkish", "tr"},
+		{"Auto", "auto"},
+		{"Russian", "ru"},
+		{"English", "en"},
+		{"German", "de"},
+		{"French", "fr"},
+		{"Spanish", "es"},
+		{"Polish", "pl"},
+		{"Chinese", "zh"},
+		{"Portuguese", "pt"},
+		{"Turkish", "tr"},
 	};
 	static CUi::SDropDownState s_IncomingSourceState;
 	static CUi::SDropDownState s_IncomingTargetState;
@@ -385,21 +390,23 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 	s_BackendState.m_SelectionPopupContext.m_pScrollRegion = &s_BackendScroll;
 
 	std::vector<const char *> BackendNames;
+	BackendNames.reserve(std::size(g_aTranslateBackends));
 	for(const STranslateBackendInfo &Backend : g_aTranslateBackends)
 		BackendNames.push_back(Backend.m_pName);
 	int BackendIndex = TranslateBackendIndex();
-	static std::vector<const char *> SourceNames;
+	static std::vector<const char *> s_SourceNames;
 
 	if(Active)
 		pChat->Ui()->SetPopupMenuHeight(&pChat->m_TranslateSettingsPopupId, TranslateSettingsPopupHeight(TranslateBackendNeedsEndpoint(BackendIndex)));
 
 	const STranslateBackendInfo &Backend = g_aTranslateBackends[BackendIndex];
 	std::vector<const char *> TargetNames;
+	TargetNames.reserve(Backend.m_vLanguages.size());
 	for(const STranslateLanguage &Language : Backend.m_vLanguages)
 		TargetNames.push_back(Language.m_pName);
-	SourceNames.clear();
+	s_SourceNames.clear();
 	for(const STranslateLanguage &Language : s_vSourceLanguages)
-		SourceNames.push_back(Language.m_pName);
+		s_SourceNames.push_back(Language.m_pName);
 
 	const float RowHeight = 20.0f;
 	const float Gap = 3.0f;
@@ -417,7 +424,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 		Pair.VSplitLeft(20.0f, &Arrow, &Target);
 		pChat->Ui()->DoLabel(&Arrow, "→", FontSize, TEXTALIGN_MC);
 		const int SourceIndex = TranslateLanguageIndex(s_vSourceLanguages, pSource);
-		const int NewSourceIndex = pChat->Ui()->DoDropDown(&Source, SourceIndex, SourceNames.data(), SourceNames.size(), SourceState);
+		const int NewSourceIndex = pChat->Ui()->DoDropDown(&Source, SourceIndex, s_SourceNames.data(), s_SourceNames.size(), SourceState);
 		if(NewSourceIndex != SourceIndex)
 			str_copy(pSource, s_vSourceLanguages[NewSourceIndex].m_pCode, SourceSize);
 		const int TargetIndex = TranslateLanguageIndex(Backend.m_vLanguages, pTarget);
@@ -437,7 +444,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 		g_Config.m_BcTranslateOutgoingTarget, sizeof(g_Config.m_BcTranslateOutgoingTarget), s_OutgoingSourceState, s_OutgoingTargetState);
 	View.HSplitTop(Gap, nullptr, &View);
 	View.HSplitTop(RowHeight, &Row, &View);
-	if(pChat->GameClient()->m_Menus.DoButton_CheckBox(&pChat->m_TranslateSettingsPunctuationButton, Localize("Remove apostrophes"), g_Config.m_BcTranslateOutgoingStripPunctuation, &Row))
+	if(pChat->GameClient()->m_Menus.DoButton_CheckBox(&pChat->m_TranslateSettingsPunctuationButton, BcLocalize("Remove punctuation"), g_Config.m_BcTranslateOutgoingStripPunctuation, &Row)) // bestclient
 		g_Config.m_BcTranslateOutgoingStripPunctuation ^= 1;
 	View.HSplitTop(Gap, nullptr, &View);
 	const STranslateBackendInfo &BackendConfig = g_aTranslateBackends[BackendIndex];
@@ -460,7 +467,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 		pChat->Ui()->DoEditBox(&s_TranslateKey, &Row, FontSize);
 		View.HSplitTop(Gap, nullptr, &View);
 		pChat->m_TranslateSettingsInputActive = s_TranslateEndpoint.IsActive() || s_TranslateKey.IsActive() ||
-			pChat->Ui()->ActiveItem() == &s_TranslateEndpoint || pChat->Ui()->ActiveItem() == &s_TranslateKey;
+							pChat->Ui()->ActiveItem() == &s_TranslateEndpoint || pChat->Ui()->ActiveItem() == &s_TranslateKey;
 	}
 	else
 		pChat->m_TranslateSettingsInputActive = false;
@@ -482,14 +489,14 @@ void CChat::RenderTranslateSettingsButton(const CUIRect &ButtonRect)
 	const bool Active = g_Config.m_TcTranslateAutoOutgoing;
 	const bool Open = Ui()->IsPopupOpen(&m_TranslateSettingsPopupId);
 	const ColorRGBA IconColor = Open ? ColorRGBA(0.5f, 0.65f, 1.0f, 1.0f) :
-		(Active ? ColorRGBA(0.35f, 0.85f, 0.45f, 1.0f) : ColorRGBA(1.0f, 1.0f, 1.0f, Hovered ? 1.0f : 0.8f));
+					   (Active ? ColorRGBA(0.35f, 0.85f, 0.45f, 1.0f) : ColorRGBA(1.0f, 1.0f, 1.0f, Hovered ? 1.0f : 0.8f));
 	const float IconSize = ButtonRect.h * 1.65f;
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH |
-		ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING |
-		ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING |
-		ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT |
-		ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
+				     ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING |
+				     ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING |
+				     ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT |
+				     ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
 	TextRender()->TextColor(IconColor);
 	Ui()->DoLabel(&ButtonRect, FontIcon::EARTH_AMERICAS, IconSize, TEXTALIGN_MC);
 	TextRender()->SetRenderFlags(0);
@@ -497,15 +504,13 @@ void CChat::RenderTranslateSettingsButton(const CUIRect &ButtonRect)
 	TextRender()->TextColor(TextRender()->DefaultTextColor());
 	if(Hovered)
 		Ui()->SetHotItem(&m_TranslateSettingsButton);
-	GameClient()->m_Tooltips.DoToolTip(&m_TranslateSettingsButton, &ButtonRect, Localize("Chat translate settings"));
+	Ui()->DoToolTip(&m_TranslateSettingsButton, &ButtonRect, Localize("Chat translate settings"));
 }
 // bestclient
 
 bool CChat::OnInput(const IInput::CEvent &Event)
 {
 	// bestclient
-	if(GameClient()->m_ChatMedia.OnChatInput(*this, Event))
-		return true;
 	if(CChatScroll::OnInput(*this, Event))
 		return true;
 	// bestclient
@@ -541,7 +546,7 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	{
 		const vec2 MousePos = ChatMousePos();
 		const bool InsideButton = MousePos.x >= m_TranslateButtonRect.x && MousePos.x <= m_TranslateButtonRect.x + m_TranslateButtonRect.w &&
-			MousePos.y >= m_TranslateButtonRect.y && MousePos.y <= m_TranslateButtonRect.y + m_TranslateButtonRect.h;
+					  MousePos.y >= m_TranslateButtonRect.y && MousePos.y <= m_TranslateButtonRect.y + m_TranslateButtonRect.h;
 		if(Event.m_Flags & IInput::FLAG_PRESS)
 		{
 			m_TranslateButtonPressed = InsideButton;
@@ -1043,6 +1048,9 @@ void CChat::StoreSave(const char *pText)
 
 void CChat::AddLine(int ClientId, int Team, const char *pLine)
 {
+	if(GameClient()->m_BestClient.IsChatMutedByNamePart(ClientId, Team)) // bestclient
+		return; // bestclient
+
 	if(*pLine == 0 ||
 		(ClientId == SERVER_MSG && !g_Config.m_ClShowChatSystem) ||
 		(ClientId >= 0 && (GameClient()->m_aClients[ClientId].m_aName[0] == '\0' || // unknown client
@@ -1207,9 +1215,6 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	CurrentLine.m_Highlighted = Highlighted;
 
 	str_copy(CurrentLine.m_aText, pLine);
-	// bestclient
-	GameClient()->m_ChatMedia.OnChatLineAdded(*this, CurrentLine.m_Media, CurrentLine.m_aText);
-	// bestclient
 
 	if(CurrentLine.m_ClientId == SERVER_MSG)
 	{
@@ -1269,7 +1274,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 		if(LineAuthor.m_Active)
 		{
 			CurrentLine.m_Friend = LineAuthor.m_Friend;
-			CurrentLine.m_pManagedTeeRenderInfo = GameClient()->CreateManagedTeeRenderInfo(LineAuthor);
+			CurrentLine.m_pManagedTeeRenderInfo = GameClient()->CreateManagedTeeRenderInfo(LineAuthor, ClientId); // bestclient
 		}
 	}
 
@@ -1397,8 +1402,6 @@ void CChat::OnPrepareLines(float y)
 		HeightLimit = y - 93.0f * LayoutScale;
 	else if(ShowLargeArea)
 		HeightLimit = y - 223.0f * LayoutScale;
-	else if(GameClient()->m_ChatMedia.ShouldExpandCompactAreaForMedia(*this, IsScoreBoardOpen, ShowLargeArea))
-		HeightLimit = GameClient()->m_ChatMedia.CompactMediaHeightLimit(y);
 	else
 		HeightLimit = y - 73.0f * LayoutScale;
 	// bestclient
@@ -1469,11 +1472,6 @@ void CChat::OnPrepareLines(float y)
 				pText = "Team successfully saved by ***. Use '/load *** *** ***' to continue";
 			}
 		}
-		// bestclient
-
-		// bestclient
-		std::string VisibleTextStorage = GameClient()->m_ChatMedia.BuildVisibleMessageText(Line.m_Media, pText, false);
-		pText = VisibleTextStorage.c_str();
 		// bestclient
 
 		const CColoredParts ColoredParts(pText, Line.m_ClientId == CLIENT_MSG);
@@ -1644,17 +1642,16 @@ void CChat::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	// bestclient
-	GameClient()->m_ChatMedia.Update(*this);
-	// bestclient
-
 	// send pending chat messages
 	if(m_PendingChatCounter > 0 && m_LastChatSend + time_freq() < time())
 	{
 		CHistoryEntry *pEntry = m_History.Last();
-		for(int i = m_PendingChatCounter - 1; pEntry; --i, pEntry = m_History.Prev(pEntry))
+		// bestclient
+		int Pending = m_PendingChatCounter;
+		for(; pEntry; pEntry = m_History.Prev(pEntry))
 		{
-			if(i == 0)
+			if(!pEntry->m_LocalPractice && --Pending == 0)
+			// bestclient
 			{
 				SendChat(pEntry->m_Team, pEntry->m_aText);
 				break;
@@ -1819,8 +1816,6 @@ void CChat::OnRender()
 		HeightLimit = y - 93.0f * LayoutScale;
 	else if(ShowLargeArea)
 		HeightLimit = y - 223.0f * LayoutScale;
-	else if(GameClient()->m_ChatMedia.ShouldExpandCompactAreaForMedia(*this, IsScoreBoardOpen, ShowLargeArea))
-		HeightLimit = GameClient()->m_ChatMedia.CompactMediaHeightLimit(y);
 	else
 		HeightLimit = y - 73.0f * LayoutScale;
 
@@ -1893,21 +1888,21 @@ void CChat::OnRender()
 				CUIRect ButtonRect = {x + LineW + 2.0f, LineRenderY - ButtonSize * 0.15f, ButtonSize, ButtonSize};
 				const vec2 MousePos = ChatMousePos();
 				const bool Hovered = MousePos.x >= ButtonRect.x && MousePos.x <= ButtonRect.x + ButtonRect.w &&
-					MousePos.y >= ButtonRect.y && MousePos.y <= ButtonRect.y + ButtonRect.h;
+						     MousePos.y >= ButtonRect.y && MousePos.y <= ButtonRect.y + ButtonRect.h;
 				if(Hovered)
 					m_TranslateMessageHoverLine = ArrayIndex;
 				const bool HasTranslation = Line.m_pTranslateResponse && Line.m_pTranslateResponse->m_Shown && Line.m_pTranslateResponse->m_Text[0] && !Line.m_pTranslateResponse->m_Error;
 				const ColorRGBA IconColor = HasTranslation ? ColorRGBA(0.35f, 0.85f, 0.45f, Blend) :
-					(Hovered ? ColorRGBA(1.0f, 1.0f, 1.0f, Blend) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.55f * Blend));
+									     (Hovered ? ColorRGBA(1.0f, 1.0f, 1.0f, Blend) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.55f * Blend));
 				const float UiScale = Ui()->Screen()->h / Height;
 				const CUIRect UiButtonRect = {ButtonRect.x * UiScale, ButtonRect.y * UiScale, ButtonRect.w * UiScale, ButtonRect.h * UiScale};
 				Ui()->MapScreen();
 				TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 				TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH |
-					ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING |
-					ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING |
-					ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT |
-					ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
+							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING |
+							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING |
+							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT |
+							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
 				TextRender()->TextColor(IconColor);
 				TextRender()->Text(UiButtonRect.x, UiButtonRect.y, UiButtonRect.h * 0.85f, FontIcon::EARTH_AMERICAS);
 				TextRender()->SetRenderFlags(0);
@@ -1937,7 +1932,7 @@ void CChat::OnRender()
 		{
 			if(!g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
 			{
-				CTeeRenderInfo &TeeRenderInfo = Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
+				CTeeRenderInfo TeeRenderInfo = GameClient()->m_BestClient.TeeRenderInfoForEvent(*Line.m_pManagedTeeRenderInfo); // bestclient
 				const int TeeSize = MessageTeeSize();
 				TeeRenderInfo.m_Size = TeeSize;
 
@@ -1945,39 +1940,24 @@ void CChat::OnRender()
 				float OffsetTeeY = TeeSize / 2.0f;
 				float FullHeightMinusTee = RowHeight - TeeSize;
 
-				const CAnimState *pIdleState = CAnimState::GetIdle();
-				vec2 OffsetToMid;
-				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeRenderInfo, OffsetToMid);
-				vec2 TeeRenderPos(x + (RealMsgPaddingX + TeeSize) / 2.0f, LineRenderY + OffsetTeeY + FullHeightMinusTee / 2.0f + OffsetToMid.y);
-				RenderTools()->RenderTee(pIdleState, &TeeRenderInfo, EMOTE_NORMAL, vec2(1, 0.1f), TeeRenderPos, Blend * ModuleAlpha);
+				RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, vec2(x + (RealMsgPaddingX + TeeSize) / 2.0f, LineRenderY + OffsetTeeY + FullHeightMinusTee / 2.0f), EMOTE_NORMAL, vec2(1, 0.1f), Blend * ModuleAlpha); // bestclient
 			}
 
 			const ColorRGBA TextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(Blend * ModuleAlpha);
 			const ColorRGBA TextOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Blend * ModuleAlpha);
 			TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, 0, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
 		}
-
-		// bestclient
-		{
-			const float PreviewX = x + RealMsgPaddingX / 2.0f;
-			const float PreviewY = LineRenderY + RealMsgPaddingY / 2.0f + Line.m_Media.m_aTextHeight[OffsetType] + FontSize() * 0.4f;
-			GameClient()->m_ChatMedia.RenderLinePreview(Line.m_Media, PreviewX, PreviewY, Blend, FontSize(), OffsetType);
-		}
-		// bestclient
 	}
 
 	// bestclient
 	CChatScroll::EndActions(*this, ActionFrame, ModuleAlpha);
-	GameClient()->m_ChatMedia.RenderFullscreen(*this, Width, Height);
 
-	// bestclient
 	if(m_Mode != MODE_NONE && Ui()->IsPopupOpen(&m_TranslateSettingsPopupId))
 	{
 		Ui()->MapScreen();
 		Ui()->RenderPopupMenus();
 		Graphics()->MapScreenToSize(Width, Height);
 	}
-	// bestclient
 
 	if(m_Mode != MODE_NONE)
 	{
@@ -2085,28 +2065,8 @@ void CChat::SendChatQueued(const char *pLine)
 	char aConvertedLine[MAX_CHAT_LENGTH];
 	if(CChatQoL::TryConvertWrongLayoutSlashCommand(*this, pLine, aConvertedLine, sizeof(aConvertedLine)))
 		pLine = aConvertedLine;
+	SendTranslatedChatQueued(m_Mode == MODE_ALL ? 0 : 1, pLine);
 	// bestclient
-
-	bool AddEntry = false;
-
-	if(m_LastChatSend + time_freq() < time())
-	{
-		SendChat(m_Mode == MODE_ALL ? 0 : 1, pLine);
-		AddEntry = true;
-	}
-	else if(m_PendingChatCounter < 3)
-	{
-		++m_PendingChatCounter;
-		AddEntry = true;
-	}
-
-	if(AddEntry)
-	{
-		const int Length = str_length(pLine);
-		CHistoryEntry *pEntry = m_History.Allocate(sizeof(CHistoryEntry) + Length);
-		pEntry->m_Team = m_Mode == MODE_ALL ? 0 : 1;
-		str_copy(pEntry->m_aText, pLine, Length + 1);
-	}
 }
 
 // bestclient
@@ -2115,13 +2075,14 @@ void CChat::SendTranslatedChatQueued(int Team, const char *pLine)
 	if(!pLine || *str_utf8_skip_whitespaces(pLine) == '\0')
 		return;
 
-	bool AddEntry = false;
-	if(m_LastChatSend + time_freq() < time())
+	const bool LocalPractice = GameClient()->m_FastPractice.ConsumePracticeChatCommand(Team, pLine);
+	bool AddEntry = LocalPractice;
+	if(!LocalPractice && m_LastChatSend + time_freq() < time())
 	{
 		SendChat(Team, pLine);
 		AddEntry = true;
 	}
-	else if(m_PendingChatCounter < 3)
+	else if(!LocalPractice && m_PendingChatCounter < 3)
 	{
 		++m_PendingChatCounter;
 		AddEntry = true;
@@ -2132,6 +2093,7 @@ void CChat::SendTranslatedChatQueued(int Team, const char *pLine)
 		const int Length = str_length(pLine);
 		CHistoryEntry *pEntry = m_History.Allocate(sizeof(CHistoryEntry) + Length);
 		pEntry->m_Team = Team;
+		pEntry->m_LocalPractice = LocalPractice;
 		str_copy(pEntry->m_aText, pLine, Length + 1);
 	}
 }

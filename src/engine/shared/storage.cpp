@@ -106,6 +106,7 @@ public:
 			"dumps",
 			"demos",
 			"demos/auto",
+			"demos/auto/marked",
 			"ddfile-viewer",
 			"demos/auto/race",
 			"demos/auto/server",

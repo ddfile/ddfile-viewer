@@ -426,6 +426,17 @@ bool CServerBrowser::SortCompareNumBestClientPlayers(int Index1, int Index2) con
 }
 // bestclient
 
+// bestclient
+bool CServerBrowser::SortCompareNumRushiePlayers(int Index1, int Index2) const
+{
+	const CServerInfo &First = m_vpServerlist[Index1]->m_Info;
+	const CServerInfo &Second = m_vpServerlist[Index2]->m_Info;
+	if(First.m_NumRushiePlayers != Second.m_NumRushiePlayers)
+		return First.m_NumRushiePlayers > Second.m_NumRushiePlayers;
+	return First.m_NumFilteredPlayers > Second.m_NumFilteredPlayers;
+}
+// bestclient
+
 bool CServerBrowser::SortCompareNumPlayersAndPing(int Index1, int Index2) const
 {
 	CServerEntry *pIndex1 = m_vpServerlist[Index1];
@@ -697,6 +708,8 @@ void CServerBrowser::Sort()
 	// bestclient
 	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMBESTCLIENT)
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumBestClientPlayers));
+	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMRUSHIE)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumRushiePlayers));
 	// bestclient
 	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMPLAYERS)
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayers));
@@ -1101,6 +1114,14 @@ void CServerBrowser::Refresh(int Type, bool Force)
 			Packet7.m_Address.port = Port;
 			m_pNetClient->Send(&Packet7);
 		}
+		// bestclient
+		if(m_TrainingPort)
+		{
+			net_addr_from_str(&Packet.m_Address, "127.0.0.1");
+			Packet.m_Address.port = m_TrainingPort;
+			m_pNetClient->Send(&Packet);
+		}
+		// bestclient
 
 		if(g_Config.m_Debug)
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_DEBUG, "serverbrowser", "broadcasting for servers");
@@ -1308,6 +1329,9 @@ void CServerBrowser::CleanUp()
 
 void CServerBrowser::Update()
 {
+	if(g_Config.m_BrSort == IServerBrowser::SORT_NUMRUSHIE && !g_Config.m_BcClientIndicatorDetectOtherClients) // bestclient
+		g_Config.m_BrSort = IServerBrowser::SORT_NUMBESTCLIENT; // bestclient
+
 	int64_t Timeout = time_freq();
 	int64_t Now = time_get();
 
@@ -1725,6 +1749,7 @@ void CServerBrowser::SetBestClientPlayers(const std::vector<CBestClientPlayerEnt
 		Flags.m_Developer = Flags.m_Developer || Entry.m_Developer;
 		Flags.m_Fake = Flags.m_Fake || Entry.m_Fake;
 		Flags.m_Light = Flags.m_Light || Entry.m_Light;
+		Flags.m_Ego = Flags.m_Ego || Entry.m_Ego; // bestclient
 	}
 
 	for(CServerEntry *pEntry : m_vpServerlist)
@@ -1741,13 +1766,16 @@ void CServerBrowser::UpdateServerBestClients(CServerInfo *pInfo) const
 	pInfo->m_HasBestClientPlayers = false;
 	pInfo->m_NumBestClientDeveloperPlayers = 0;
 	pInfo->m_HasBestClientDeveloperPlayers = false;
+	pInfo->m_NumBestClientOriginalPlayers = 0; // bestclient
 	pInfo->m_NumBestClientLightPlayers = 0;
+	pInfo->m_NumBestClientEgoPlayers = 0; // bestclient
 	for(auto &Client : pInfo->m_vClients)
 	{
 		Client.m_BestClient = false;
 		Client.m_BestClientDeveloper = false;
 		Client.m_BestClientFake = false;
 		Client.m_BestClientLight = false;
+		Client.m_BestClientEgo = false; // bestclient
 	}
 
 	std::vector<const std::unordered_map<std::string, CBestClientBrowserFlags> *> vpAddressMatches;
@@ -1775,14 +1803,22 @@ void CServerBrowser::UpdateServerBestClients(CServerInfo *pInfo) const
 			Client.m_BestClientDeveloper = Client.m_BestClientDeveloper || PlayerIt->second.m_Developer;
 			Client.m_BestClientFake = Client.m_BestClientFake || PlayerIt->second.m_Fake;
 			Client.m_BestClientLight = Client.m_BestClientLight || PlayerIt->second.m_Light;
+			Client.m_BestClientEgo = Client.m_BestClientEgo || PlayerIt->second.m_Ego; // bestclient
 		}
 		if(Client.m_BestClient)
 		{
 			pInfo->m_NumBestClientPlayers++;
 			if(Client.m_BestClientDeveloper)
 				pInfo->m_NumBestClientDeveloperPlayers++;
-			if(Client.m_BestClientLight)
-				pInfo->m_NumBestClientLightPlayers++;
+			else if(!Client.m_BestClientFake) // bestclient
+			{
+				if(Client.m_BestClientEgo)
+					pInfo->m_NumBestClientEgoPlayers++;
+				else if(Client.m_BestClientLight)
+					pInfo->m_NumBestClientLightPlayers++;
+				else
+					pInfo->m_NumBestClientOriginalPlayers++;
+			} // bestclient
 		}
 	}
 

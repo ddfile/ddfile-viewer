@@ -606,7 +606,7 @@ class CDDFileViewer::CIndexDemoJob : public IJob
 	{
 		const auto Start = std::chrono::steady_clock::now();
 		auto pPlayer = std::make_unique<CDemoPlayer>(nullptr, nullptr, false);
-		if(pPlayer->Load(&m_Storage, nullptr, m_aPath, IStorage::TYPE_SAVE, nullptr, this) == 0)
+		if(pPlayer->Load(&m_Storage, m_aPath, IStorage::TYPE_SAVE, nullptr, this) == 0)
 		{
 			if(m_PrepareMap && State() != STATE_ABORTED)
 				m_pReplayMap = LoadReplayMap(m_Storage, *pPlayer, *pPlayer->GetMapInfo());
@@ -977,7 +977,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	// The demo decoder owns its snapshots. Preserve the regular demo editor's markers.
 	const int SliceBegin = g_Config.m_ClDemoSliceBegin;
 	const int SliceEnd = g_Config.m_ClDemoSliceEnd;
-	const int Result = pPlayer->Load(Storage(), Console(), pPath, IStorage::TYPE_SAVE, UseVideo ? nullptr : m_pPreparedIndex.get());
+	const int Result = pPlayer->Load(Storage(), pPath, IStorage::TYPE_SAVE, UseVideo ? nullptr : m_pPreparedIndex.get());
 	g_Config.m_ClDemoSliceBegin = SliceBegin;
 	g_Config.m_ClDemoSliceEnd = SliceEnd;
 	if(Result != 0)
@@ -3578,7 +3578,7 @@ void CDDFileViewer::RenderPlaybackUi(float PlayerStateBottom)
 #endif
 	)
 	{
-		GameClient()->m_Tooltips.OnRender();
+		Ui()->OnRenderTooltip();
 		RenderTools()->RenderCursor(Ui()->MousePos(), 24.0f);
 	}
 	Ui()->FinishCheck();

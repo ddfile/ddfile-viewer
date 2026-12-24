@@ -12,6 +12,7 @@
 #include <engine/sound.h>
 #include <engine/storage.h>
 
+#include <game/client/ui.h>
 #include <game/editor/editor.h>
 
 static constexpr const char *FILETYPE_EXTENSIONS[] = {
@@ -79,6 +80,18 @@ void CFileBrowser::ShowFileDialog(
 	Editor()->m_Dialog = DIALOG_FILE;
 }
 
+// bestclient
+CUIRect CFileBrowser::DrawDialogFrame(CUIRect View)
+{
+	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), IGraphics::CORNER_NONE, 0.0f);
+	View.VMargin(150.0f, &View);
+	View.HMargin(50.0f, &View);
+	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.75f), IGraphics::CORNER_ALL, 5.0f);
+	View.Margin(10.0f, &View);
+	return View;
+}
+// bestclient
+
 void CFileBrowser::Render()
 {
 	if(Editor()->m_Dialog != DIALOG_FILE)
@@ -95,11 +108,7 @@ void CFileBrowser::Render()
 	// Prevent UI elements below the file browser from being activated.
 	Ui()->SetHotItem(this);
 
-	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), IGraphics::CORNER_NONE, 0.0f);
-	View.VMargin(150.0f, &View);
-	View.HMargin(50.0f, &View);
-	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.75f), IGraphics::CORNER_ALL, 5.0f);
-	View.Margin(10.0f, &View);
+	View = DrawDialogFrame(View); // bestclient
 
 	CUIRect Title, FileBox, FileBoxLabel, ButtonBar, PathBox;
 	View.HSplitTop(20.0f, &Title, &View);
@@ -934,7 +943,7 @@ CUi::EPopupMenuFunctionResult CFileBrowser::CPopupConfirmDelete::Render(void *pC
 		{
 			if(pFileBrowser->Storage()->RemoveFolder(pConfirmDeleteContext->m_aDeletePath, IStorage::TYPE_SAVE))
 			{
-				pFileBrowser->FilelistPopulate(IStorage::TYPE_SAVE, true);
+				pFileBrowser->FilelistPopulate(pFileBrowser->m_StorageType, true);
 			}
 			else
 			{
@@ -945,7 +954,7 @@ CUi::EPopupMenuFunctionResult CFileBrowser::CPopupConfirmDelete::Render(void *pC
 		{
 			if(pFileBrowser->Storage()->RemoveFile(pConfirmDeleteContext->m_aDeletePath, IStorage::TYPE_SAVE))
 			{
-				pFileBrowser->FilelistPopulate(IStorage::TYPE_SAVE, true);
+				pFileBrowser->FilelistPopulate(pFileBrowser->m_StorageType, true);
 			}
 			else
 			{

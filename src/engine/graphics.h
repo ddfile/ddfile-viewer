@@ -10,6 +10,7 @@
 #include <base/color.h>
 #include <base/vmath.h>
 
+#include <cmath> // bestclient
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -236,6 +237,31 @@ public:
 	vec2 m_BottomRight;
 };
 
+// bestclient
+struct SScreenRotation
+{
+	float m_Cos = 1.0f;
+	float m_SinOverAspect = 0.0f;
+	float m_SinTimesAspect = 0.0f;
+
+	bool Active() const { return m_SinOverAspect != 0.0f; }
+	bool operator==(const SScreenRotation &) const = default;
+
+	vec2 Apply(vec2 Position) const
+	{
+		return {m_Cos * Position.x - m_SinOverAspect * Position.y, m_SinTimesAspect * Position.x + m_Cos * Position.y};
+	}
+
+	vec2 BoundsHalfExtents(vec2 HalfExtents) const
+	{
+		return {
+			std::abs(m_Cos) * HalfExtents.x + std::abs(m_SinOverAspect) * HalfExtents.y,
+			std::abs(m_SinTimesAspect) * HalfExtents.x + std::abs(m_Cos) * HalfExtents.y,
+		};
+	}
+};
+// bestclient
+
 class IGraphics : public IInterface
 {
 	MACRO_INTERFACE("graphics")
@@ -259,7 +285,8 @@ public:
 		TEXLOAD_TO_3D_TEXTURE = 1 << 0,
 		TEXLOAD_TO_2D_ARRAY_TEXTURE = 1 << 1,
 		TEXLOAD_NO_2D_TEXTURE = 1 << 2,
-		TEXLOAD_LOG_TILE_RESIZE = 1 << 3,
+		TEXLOAD_NO_MIPMAPS = 1 << 3, // bestclient
+		TEXLOAD_LOG_TILE_RESIZE = 1 << 4,
 	};
 
 	class CTextureHandle
@@ -333,6 +360,7 @@ public:
 	virtual void ClipDisable() = 0;
 
 	virtual void MapScreen(const CScreenRect &ScreenRect) = 0;
+	virtual void SetScreenRotation(const SScreenRotation &Rotation) = 0; // bestclient
 
 	// helper functions
 	void CalcScreenParams(float Aspect, float Zoom, float *pWidth, float *pHeight) const;
@@ -342,6 +370,7 @@ public:
 	void MapScreenToSize(float Width, float Height);
 
 	virtual CScreenRect GetScreen() const = 0;
+	virtual CScreenRect GetScreenBounds() const = 0; // bestclient
 
 	// TODO: These should perhaps not be virtuals
 	virtual void BlendNone() = 0;
@@ -492,8 +521,8 @@ public:
 	virtual int CreateQuadContainer(bool AutomaticUpload = true) = 0;
 	virtual void QuadContainerChangeAutomaticUpload(int ContainerIndex, bool AutomaticUpload) = 0;
 	virtual void QuadContainerUpload(int ContainerIndex) = 0;
-	virtual int QuadContainerAddQuads(int ContainerIndex, CQuadItem *pArray, int Num) = 0;
-	virtual int QuadContainerAddQuads(int ContainerIndex, CFreeformItem *pArray, int Num) = 0;
+	virtual int QuadContainerAddQuads(int ContainerIndex, const CQuadItem *pArray, int Num) = 0;
+	virtual int QuadContainerAddQuads(int ContainerIndex, const CFreeformItem *pArray, int Num) = 0;
 	virtual void QuadContainerReset(int ContainerIndex) = 0;
 	virtual void DeleteQuadContainer(int &ContainerIndex) = 0;
 	virtual void RenderQuadContainer(int ContainerIndex, int QuadDrawNum) = 0;

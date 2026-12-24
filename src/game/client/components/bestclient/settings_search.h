@@ -13,21 +13,27 @@ class IInput;
 namespace BestClientSettingsSearch
 {
 
-struct SEntry
-{
-	const char *m_pName;
-	int m_Leaf;
-	const char *m_pSection;
-	const void *m_pId;
-	const int *m_pRequireEnabled;
-};
+	inline constexpr char ANIMATED_SKIN_X = 0;
+	inline constexpr char ANIMATED_SKIN_Y = 0;
+	inline constexpr char ANIMATED_SKIN_SCALE = 0;
+	inline constexpr char ANIMATED_SKIN_OUTLINE = 0;
+	inline constexpr char ANIMATED_SKIN_EYES = 0;
 
-void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInput *pInput, CUIRect Corner);
-void Update(float DeltaTime);
-void DrawItemHighlight(const void *pId, const CUIRect *pRect);
-void DrawBlockHighlight(const void *pId, const CUIRect *pRect);
-void SetActiveScrollRegion(CScrollRegion *pRegion);
-void ClearActiveScrollRegion(CScrollRegion *pRegion);
+	struct SEntry
+	{
+		const char *m_pName;
+		int m_Leaf;
+		const char *m_pSection;
+		const void *m_pId;
+		const int *m_pRequireEnabled;
+	};
+
+	void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInput *pInput, CUIRect Corner);
+	void Update(float DeltaTime);
+	void DrawItemHighlight(const void *pId, const CUIRect *pRect);
+	void DrawBlockHighlight(const void *pId, const CUIRect *pRect);
+	void SetActiveScrollRegion(CScrollRegion *pRegion);
+	void ClearActiveScrollRegion(CScrollRegion *pRegion);
 
 } // namespace BestClientSettingsSearch
 

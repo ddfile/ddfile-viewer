@@ -12,9 +12,20 @@
 #include <engine/client.h>
 #include <engine/discord.h>
 #include <engine/http.h>
+#include <engine/shared/config.h>
+
+#include <array>
+#include <memory>
+#include <string>
 
 #if defined(CONF_DISCORD)
+#if defined(CONF_FAMILY_WINDOWS)
+#define IStorage BCDiscordIStorage
+#endif
 #include <discord_game_sdk.h>
+#if defined(CONF_FAMILY_WINDOWS)
+#undef IStorage
+#endif
 
 typedef enum EDiscordResult(DISCORD_API *FDiscordCreate)(DiscordVersion, struct DiscordCreateParams *, struct IDiscordCore **);
 
@@ -38,7 +49,17 @@ static FDiscordCreate GetDiscordCreate()
 
 class CDiscord : public IDiscord
 {
+	struct SActivityVisibility
+	{
+		bool m_ShowNick;
+		bool m_ShowMap;
+
+		bool operator==(const SActivityVisibility &Other) const = default;
+	};
+
 	DiscordActivity m_Activity;
+	SActivityVisibility m_ActivityVisibility{};
+	const char *m_pPublishedLogo = nullptr;
 	bool m_UpdateActivity = false;
 	int64_t m_LastActivityUpdate = 0;
 	bool m_ShowMap = true;
@@ -50,21 +71,99 @@ class CDiscord : public IDiscord
 	FDiscordCreate m_pfnDiscordCreate = nullptr;
 	bool m_Enabled = false;
 
+	static constexpr char SKIN_URL_FALLBACK[] = "https://best-client-api.vercel.app/api/assemble-foot/default.png";
+
+	std::string m_SkinImageUrl;
+	bool m_SkinImageChecked = true;
+	bool m_SkinImageValid = false;
+	bool m_SkinImageCheckCancelled = false;
+	size_t m_SkinImageRetries = 0;
+	int64_t m_NextSkinImageCheck = 0;
+	std::shared_ptr<IHttpRequest> m_pSkinImageCheckRequest;
+
+	void StartSkinImageCheck()
+	{
+		IHttp *pHttp = Kernel() ? Kernel()->RequestInterface<IHttp>() : nullptr;
+		if(!pHttp)
+		{
+			m_SkinImageChecked = true;
+			return;
+		}
+
+		m_SkinImageCheckCancelled = false;
+		m_pSkinImageCheckRequest = HttpHead(m_SkinImageUrl.c_str());
+		m_pSkinImageCheckRequest->Timeout(CTimeout{1500, 3000, 500, 2});
+		m_pSkinImageCheckRequest->LogProgress(HTTPLOG::NONE);
+		m_pSkinImageCheckRequest->FailOnErrorStatus(false);
+		pHttp->Run(m_pSkinImageCheckRequest);
+	}
+
+	void CancelSkinImageCheck()
+	{
+		if(m_pSkinImageCheckRequest && !m_SkinImageCheckCancelled)
+		{
+			m_SkinImageCheckCancelled = true;
+			if(!m_pSkinImageCheckRequest->Done())
+				m_pSkinImageCheckRequest->Abort();
+		}
+	}
+
+	void ProcessSkinImageCheck(int64_t Now)
+	{
+		if(!m_pSkinImageCheckRequest || !m_pSkinImageCheckRequest->Done())
+			return;
+
+		std::shared_ptr<IHttpRequest> pRequest = std::move(m_pSkinImageCheckRequest);
+		if(m_SkinImageCheckCancelled)
+			return;
+
+		const EHttpState State = pRequest->State();
+		const int Status = State == EHttpState::DONE ? pRequest->StatusCode() : 0;
+		constexpr std::array<int, 3> aRetrySeconds = {5, 15, 60};
+		if(m_SkinImageRetries < aRetrySeconds.size() &&
+			(State == EHttpState::ERROR || Status == 429 || (Status >= 500 && Status < 600)))
+		{
+			m_NextSkinImageCheck = Now + aRetrySeconds[m_SkinImageRetries++] * time_freq();
+			return;
+		}
+		m_SkinImageChecked = true;
+		m_SkinImageValid = Status >= 200 && Status < 300;
+		if(m_SkinImageValid)
+			m_UpdateActivity = true;
+	}
+
+	void SetSkinImageUrl(const char *pUrl)
+	{
+		if(m_SkinImageUrl == pUrl)
+			return;
+		CancelSkinImageCheck();
+		m_SkinImageUrl = pUrl;
+		m_SkinImageChecked = m_SkinImageUrl.empty() || m_SkinImageUrl == SKIN_URL_FALLBACK;
+		m_SkinImageValid = false;
+		m_SkinImageRetries = 0;
+		m_NextSkinImageCheck = 0;
+	}
+
 	void SetSkinImage(const char *pSkinName)
 	{
 		if(!pSkinName || pSkinName[0] == '\0')
+		{
+			SetSkinImageUrl("");
 			return;
+		}
 
-		constexpr char SKIN_URL_PREFIX[] = "https://best-client-api.vercel.app/api/assemble-foot/";
-		constexpr char SKIN_URL_SUFFIX[] = ".png";
+		constexpr char aSkinUrlPrefix[] = "https://best-client-api.vercel.app/api/assemble-foot/";
+		constexpr char aSkinUrlSuffix[] = ".png";
 		const int MaxEscapedSkinNameLength = (int)sizeof(m_Activity.assets.small_image) -
-			(int)sizeof(SKIN_URL_PREFIX) - (int)sizeof(SKIN_URL_SUFFIX) + 1;
+						     (int)sizeof(aSkinUrlPrefix) - (int)sizeof(aSkinUrlSuffix) + 1;
 		char aEscapedSkinName[128];
 		EscapeUrl(aEscapedSkinName, sizeof(aEscapedSkinName), pSkinName);
 		if(aEscapedSkinName[0] == '\0' || str_length(aEscapedSkinName) > MaxEscapedSkinNameLength)
 			str_copy(aEscapedSkinName, "default");
 
-		str_format(m_Activity.assets.small_image, sizeof(m_Activity.assets.small_image), "%s%s%s", SKIN_URL_PREFIX, aEscapedSkinName, SKIN_URL_SUFFIX);
+		char aUrl[sizeof(m_Activity.assets.small_image)];
+		str_format(aUrl, sizeof(aUrl), "%s%s%s", aSkinUrlPrefix, aEscapedSkinName, aSkinUrlSuffix);
+		SetSkinImageUrl(aUrl);
 	}
 
 public:
@@ -72,6 +171,7 @@ public:
 	{
 		m_pfnDiscordCreate = pfnDiscordCreate;
 		m_Enabled = false;
+		ClearGameInfo();
 		return InitDiscord();
 	}
 	bool InitDiscord()
@@ -125,7 +225,7 @@ public:
 		m_pActivityManager->register_command(m_pActivityManager, CONNECTLINK_DOUBLE_SLASH);
 		m_pActivityManager->register_steam(m_pActivityManager, 412220);
 
-		ClearGameInfo();
+		m_UpdateActivity = true;
 		dbg_msg("discord", "initialized custom RPC (app_id=1444576875774083133)");
 
 		return false;
@@ -133,7 +233,7 @@ public:
 
 	void Update(bool Enabled) override
 	{
-		bool NeedsUpdate = m_Enabled != Enabled;
+		const bool NeedsUpdate = m_Enabled != Enabled;
 		m_Enabled = Enabled;
 
 		if(NeedsUpdate)
@@ -142,14 +242,45 @@ public:
 			InitDiscord();
 		}
 
-		if(m_pCore && m_Enabled)
+		const SActivityVisibility Visibility{
+			g_Config.m_BcDiscordRPCShowNick != 0,
+			g_Config.m_BcDiscordRPCShowMap != 0,
+		};
+		const bool CanPublish = m_pCore && m_Enabled;
+		const bool CanCheckSkin = CanPublish && m_Activity.instance && Visibility.m_ShowNick;
+		const int64_t Now = time_get();
+		if(!CanCheckSkin)
+			CancelSkinImageCheck();
+		ProcessSkinImageCheck(Now);
+		if(CanCheckSkin && !m_SkinImageChecked && !m_pSkinImageCheckRequest && Now >= m_NextSkinImageCheck)
+			StartSkinImageCheck();
+
+		if(CanPublish)
 		{
-			if(m_UpdateActivity && time_get() > m_LastActivityUpdate + time_freq() * 5)
+			static constexpr const char *s_apModernLogos[] = {"modern", "modern_gold", "modern_pink", "modern_blue", "modern_purple"};
+			const char *pLogo = g_Config.m_BcDiscordRPCModernLogo ? s_apModernLogos[g_Config.m_BcDiscordRPCLogoStyle] : "bestclientlogo";
+			if(m_pPublishedLogo != pLogo || (m_Activity.instance && m_ActivityVisibility != Visibility))
+				m_UpdateActivity = true;
+
+			if(m_UpdateActivity && Now > m_LastActivityUpdate + time_freq() * 5)
 			{
 				m_UpdateActivity = false;
-				m_LastActivityUpdate = time_get();
+				m_LastActivityUpdate = Now;
+				m_ActivityVisibility = Visibility;
+				m_pPublishedLogo = pLogo;
 
-				m_pActivityManager->update_activity(m_pActivityManager, &m_Activity, nullptr, nullptr);
+				DiscordActivity Activity = m_Activity;
+				str_copy(Activity.assets.large_image, pLogo);
+				if(!Visibility.m_ShowNick)
+					Activity.assets.small_text[0] = '\0';
+				else if(!m_SkinImageUrl.empty())
+					str_copy(Activity.assets.small_image, m_SkinImageValid ? m_SkinImageUrl.c_str() : SKIN_URL_FALLBACK);
+				if(!Visibility.m_ShowMap)
+				{
+					Activity.state[0] = '\0';
+					Activity.party.size = {};
+				}
+				m_pActivityManager->update_activity(m_pActivityManager, &Activity, nullptr, nullptr);
 			}
 
 			m_pCore->run_callbacks(m_pCore);
@@ -158,9 +289,10 @@ public:
 
 	void ClearGameInfo() override
 	{
+		SetSkinImageUrl("");
+
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
-		str_copy(m_Activity.assets.large_image, "bestclientlogo");
 		str_copy(m_Activity.assets.large_text, "discord.gg/bestclient");
 		str_copy(m_Activity.details, "discord.gg/bestclient");
 		m_Activity.timestamps.start = 0;
@@ -173,7 +305,6 @@ public:
 	{
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
-		str_copy(m_Activity.assets.large_image, "bestclientlogo");
 		str_copy(m_Activity.assets.large_text, "discord.gg/bestclient");
 		m_Activity.timestamps.start = time_timestamp();
 		m_Activity.instance = true;
@@ -191,14 +322,7 @@ public:
 		}
 
 		str_copy(m_Activity.details, "discord.gg/bestclient");
-		if(m_ShowMap)
-		{
-			const char *pDisplayMap = (pMapName && pMapName[0] != '\0') ? pMapName : ServerInfo.m_aMap;
-			if(pDisplayMap[0] != '\0')
-			{
-				str_copy(m_Activity.state, pDisplayMap);
-			}
-		}
+		UpdateMapName(ServerInfo, pMapName);
 		m_Activity.party.size.current_size = ServerInfo.m_NumClients;
 		m_Activity.party.size.max_size = ServerInfo.m_MaxClients;
 		m_Activity.party.privacy = Registered ? DiscordActivityPartyPrivacy_Public : DiscordActivityPartyPrivacy_Private;
@@ -227,14 +351,7 @@ public:
 			str_copy(m_Activity.assets.small_text, pPlayerName);
 		}
 
-		if(m_ShowMap)
-		{
-			const char *pDisplayMap = (pMapName && pMapName[0] != '\0') ? pMapName : ServerInfo.m_aMap;
-			if(pDisplayMap[0] != '\0')
-			{
-				str_copy(m_Activity.state, pDisplayMap);
-			}
-		}
+		UpdateMapName(ServerInfo, pMapName);
 		m_Activity.party.size.max_size = ServerInfo.m_MaxClients;
 		m_UpdateActivity = true;
 	}
@@ -249,6 +366,16 @@ public:
 
 		m_Activity.party.size.current_size = Count;
 		m_UpdateActivity = true;
+	}
+
+	void UpdateMapName(const CServerInfo &ServerInfo, const char *pMapName)
+	{
+		if(m_ShowMap)
+		{
+			const char *pDisplayMap = (pMapName && pMapName[0] != '\0') ? pMapName : ServerInfo.m_aMap;
+			if(pDisplayMap[0] != '\0')
+				str_copy(m_Activity.state, pDisplayMap);
+		}
 	}
 
 	void UpdateServerIp(const CServerInfo &ServerInfo)
@@ -289,6 +416,7 @@ public:
 
 	~CDiscord() override
 	{
+		CancelSkinImageCheck();
 		if(m_pCore)
 			m_pCore->destroy(m_pCore);
 	}

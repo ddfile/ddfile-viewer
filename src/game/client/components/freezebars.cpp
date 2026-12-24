@@ -12,10 +12,10 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 	// pCharacter contains the predicted character for local players or the last snap for players who are spectated
 	CCharacterCore *pCharacter = &GameClient()->m_aClients[ClientId].m_RegularPredicted; // TClient
 
-	if(!GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
+	if(!GameClient()->ViewCharacter(ClientId).m_HasExtendedDisplayInfo)
 		return;
 
-	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	const int Tick = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_FastPractice.PracticeWorld().GameTick() : Client()->GameTick(g_Config.m_ClDummy); // bestclient
 	RenderFreezeBar(GameClient()->m_aClients[ClientId].m_RenderPos, Tick, pCharacter->m_FreezeStart, pCharacter->m_FreezeEnd, pCharacter->m_IsInFreeze, GameClient()->IsOtherTeam(ClientId));
 }
 
@@ -199,7 +199,7 @@ void CFreezeBars::RenderFreezeBarPos(float x, const float y, const float Width, 
 
 inline bool CFreezeBars::IsPlayerInfoAvailable(int ClientId) const
 {
-	return GameClient()->m_Snap.m_aCharacters[ClientId].m_Active &&
+	return GameClient()->ViewCharacter(ClientId).m_Active && // bestclient
 	       GameClient()->m_Snap.m_apPrevPlayerInfos[ClientId] != nullptr &&
 	       GameClient()->m_Snap.m_apPlayerInfos[ClientId] != nullptr;
 }
@@ -214,7 +214,7 @@ void CFreezeBars::OnRender()
 		return;
 	}
 	// get screen edges to avoid rendering offscreen
-	CScreenRect ScreenRect = Graphics()->GetScreen();
+	CScreenRect ScreenRect = Graphics()->GetScreenBounds(); // bestclient
 	// expand the edges to prevent popping in/out onscreen
 	//
 	// it is assumed that the tee with the freeze bar fit into a 240x240 box centered on the tee

@@ -36,6 +36,7 @@
 #include <game/editor/mapitems/layer_tiles.h>
 #include <game/editor/mapitems/layer_tune.h>
 #include <game/editor/mapitems/map.h>
+#include <game/editor/multimapping/multimapping_session.h> // bestclient
 #include <game/editor/prompt.h>
 #include <game/editor/quick_action.h>
 #include <game/mapitems.h>
@@ -49,6 +50,8 @@
 
 template<typename T>
 using FDropdownRenderCallback = std::function<void(const T &, char (&aOutput)[128], std::vector<STextColorSplit> &)>;
+
+class CAssetCatalog; // bestclient
 
 // CEditor SPECIFIC
 enum
@@ -71,6 +74,7 @@ enum
 	// while it is active to make sure no other component
 	// interprets the key presses
 	DIALOG_PSEUDO_FONT_TYPER,
+	DIALOG_MAP_ASSET_CATALOG, // bestclient
 };
 
 class CProperty
@@ -166,6 +170,10 @@ public:
 	const CQuadKnife *QuadKnife() const { return &m_QuadKnife; }
 	CLayerSelector *LayerSelector() { return &m_LayerSelector; }
 
+	// bestclient
+	CMultiMappingSession m_MultiMappingSession;
+	// bestclient
+
 	void FillGameTiles(EGameTileOp FillTile) const;
 	bool CanFillGameTiles() const;
 	void AddQuadOrSound();
@@ -251,6 +259,12 @@ public:
 
 	void Init() override;
 	void OnUpdate() override;
+	// bestclient
+	void OnBackgroundUpdate() override;
+	vec2 m_MouseWorldNoParaPos{0.0f, 0.0f};
+	char m_aFilenamePendingLoad[IO_MAX_PATH_LENGTH] = {};
+	int m_PendingLoadStorageType = 0;
+	// bestclient
 	void OnRender() override;
 	void OnActivate() override;
 	void OnWindowResize() override;
@@ -296,7 +310,7 @@ public:
 	std::map<const char *, CUi::SMessagePopupContext *, CStringKeyComparator> m_PopupMessageContexts;
 	[[gnu::format(printf, 2, 3)]] void ShowFileDialogError(const char *pFormat, ...);
 
-	void Reset();
+	void Reset(bool ResetSessionMap = true); // bestclient
 	void AddDefaultMap();
 	void CloseMap(size_t Index, bool Confirm);
 	bool Save(const char *pFilename) override;
@@ -346,6 +360,11 @@ public:
 		POPEVENT_REMOVE_USED_SOUND,
 		POPEVENT_RESTART_SERVER,
 		POPEVENT_RESTARTING_SERVER,
+		// bestclient
+		POPEVENT_MULTIMAPPING_LOAD,
+		POPEVENT_MULTIMAPPING_NOT_OWNER,
+		POPEVENT_MULTIMAPPING_NEW,
+		// bestclient
 	};
 
 	int m_PopupEventType;
@@ -639,6 +658,12 @@ public:
 	bool ReplaceSound(const char *pFilename, int StorageType, bool CheckDuplicate);
 	static bool ReplaceSoundCallback(const char *pFilename, int StorageType, void *pUser);
 	static bool AddImage(const char *pFilename, int StorageType, void *pUser);
+	// bestclient
+	CAssetCatalog &MapAssetCatalog();
+	bool CanAddImage(const char *pName);
+	void AddLoadedImage(CImageInfo &&Image, const char *pName, const char *pTextureName, bool External);
+	bool AddCatalogImage(const char *pName, CImageInfo &&Image);
+	// bestclient
 	static bool AddSound(const char *pFilename, int StorageType, void *pUser);
 
 	static bool IsVanillaImage(const char *pImage);

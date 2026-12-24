@@ -22,7 +22,7 @@
 bool CSpectator::CanChangeSpectatorId()
 {
 	// don't change SpectatorId when not spectating
-	if(!GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(!GameClient()->ViewSpecInfo().m_Active) // bestclient
 		return false;
 
 	// stop follow mode from changing SpectatorId
@@ -38,11 +38,11 @@ void CSpectator::SpectateNext(bool Reverse)
 	const CNetObj_PlayerInfo **paPlayerInfos = GameClient()->m_Snap.m_apInfoByDDTeamName;
 
 	// m_SpectatorId may be uninitialized if m_Active is false
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->ViewSpecInfo().m_Active) // bestclient
 	{
 		for(int i = 0; i < MAX_CLIENTS; i++)
 		{
-			if(paPlayerInfos[i] && paPlayerInfos[i]->m_ClientId == GameClient()->m_Snap.m_SpecInfo.m_SpectatorId)
+			if(paPlayerInfos[i] && paPlayerInfos[i]->m_ClientId == GameClient()->ViewSpecInfo().m_SpectatorId) // bestclient
 			{
 				CurIndex = i;
 				break;
@@ -91,7 +91,7 @@ void CSpectator::ConKeySpectator(IConsole::IResult *pResult, void *pUserData)
 	if(pSelf->GameClient()->m_Scoreboard.IsActive())
 		return;
 
-	if(pSelf->GameClient()->m_Snap.m_SpecInfo.m_Active || pSelf->Client()->State() == IClient::STATE_DEMOPLAYBACK)
+	if(pSelf->GameClient()->ViewSpecInfo().m_Active || pSelf->Client()->State() == IClient::STATE_DEMOPLAYBACK) // bestclient
 		pSelf->m_Active = pResult->GetInteger(0) != 0;
 	else
 		pSelf->m_Active = false;
@@ -177,12 +177,12 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 
 	if(g_Config.m_ClSpectatorMouseclicks)
 	{
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active && !IsActive() && !GameClient()->m_MultiViewActivated &&
+		if(GameClient()->ViewSpecInfo().m_Active && !IsActive() && !GameClient()->m_MultiViewActivated && // bestclient
 			!Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Menus.IsActive())
 		{
 			if(Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_MOUSE_1)
 			{
-				if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+				if(GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 					Spectate(SPEC_FREEVIEW);
 				else
 					SpectateClosest();
@@ -249,7 +249,7 @@ void CSpectator::OnRender()
 		return;
 	}
 
-	if(!GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+	if(!GameClient()->ViewSpecInfo().m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK) // bestclient
 	{
 		m_Active = false;
 		m_WasActive = false;
@@ -555,7 +555,7 @@ void CSpectator::RenderSelector(const CNetObj_PlayerInfo *const *ppPlayers, int 
 		}
 		float TeeAlpha;
 		if(Replay ? !pReplayPlayers[pInfo->m_ClientId].m_Active :
-			    Client()->State() == IClient::STATE_DEMOPLAYBACK && !GameClient()->m_Snap.m_aCharacters[ppPlayers[i]->m_ClientId].m_Active)
+			    Client()->State() == IClient::STATE_DEMOPLAYBACK && !GameClient()->ViewCharacter(pInfo->m_ClientId).m_Active)
 		{
 			TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.25f);
 			TeeAlpha = 0.5f;
@@ -566,9 +566,8 @@ void CSpectator::RenderSelector(const CNetObj_PlayerInfo *const *ppPlayers, int 
 			TeeAlpha = 1.0f;
 		}
 		// bestclient
-		const bool ShowBestClientIndicator = g_Config.m_BcClientIndicatorInScoreboard &&
-						     pInfo->m_ClientId >= 0 &&
-						     GameClient()->m_ClientIndicator.IsPlayerBestClient(pInfo->m_ClientId);
+		const int ClientIndicatorImage = g_Config.m_BcClientIndicatorInScoreboard ? GameClient()->m_ClientIndicator.PlayerIndicatorImage(pInfo->m_ClientId) : -1;
+		const bool ShowBestClientIndicator = ClientIndicatorImage >= 0;
 		const float BestClientIconSize = FontSize * (0.8f + 0.3f * g_Config.m_BcClientIndicatorInSoreboardSize / 100.0f);
 		const float BestClientIconSpacing = 4.0f;
 		const float BestClientIconReserve = ShowBestClientIndicator ? BestClientIconSize + BestClientIconSpacing : 0.0f;
@@ -588,10 +587,7 @@ void CSpectator::RenderSelector(const CNetObj_PlayerInfo *const *ppPlayers, int 
 				Height / 2.0f + y + BoxMove + (LineHeight - BestClientIconSize) / 2.0f,
 				BestClientIconSize,
 				BestClientIconSize};
-			BestClientRenderIndicatorIcon(Graphics(), IconRect,
-				GameClient()->m_ClientIndicator.IsPlayerDeveloper(pInfo->m_ClientId),
-				GameClient()->m_ClientIndicator.IsPlayerFakeVersion(pInfo->m_ClientId),
-				GameClient()->m_ClientIndicator.IsPlayerLightEdition(pInfo->m_ClientId));
+			BestClientRenderIndicatorImage(Graphics(), IconRect, ClientIndicatorImage);
 		}
 		// bestclient
 
@@ -642,15 +638,10 @@ void CSpectator::RenderSelector(const CNetObj_PlayerInfo *const *ppPlayers, int 
 			Graphics()->QuadsEnd();
 		}
 
-		CTeeRenderInfo TeeInfo = Replay ? pReplayPlayers[pInfo->m_ClientId].m_Tee : GameClient()->m_aClients[ppPlayers[i]->m_ClientId].m_RenderInfo;
+		CTeeRenderInfo TeeInfo = Replay ? pReplayPlayers[pInfo->m_ClientId].m_Tee : GameClient()->m_BestClient.TeeRenderInfoForClient(pInfo->m_ClientId);
 		TeeInfo.m_Size *= TeeSizeMod;
 
-		const CAnimState *pIdleState = CAnimState::GetIdle();
-		vec2 OffsetToMid;
-		CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
-		vec2 TeeRenderPos(Width / 2.0f + x + 20.0f, Height / 2.0f + y + BoxMove + LineHeight / 2.0f + OffsetToMid.y);
-
-		RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeRenderPos, TeeAlpha);
+		RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(Width / 2.0f + x + 20.0f, Height / 2.0f + y + BoxMove + LineHeight / 2.0f), EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeAlpha);
 
 		if(!Replay && GameClient()->m_aClients[ppPlayers[i]->m_ClientId].m_Friend)
 		{
@@ -675,6 +666,10 @@ void CSpectator::OnReset()
 
 void CSpectator::Spectate(int SpectatorId)
 {
+	// bestclient
+	if(GameClient()->m_FastPractice.SelectSpectator(SpectatorId))
+		return;
+	// bestclient
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
 		GameClient()->m_DemoSpecId = std::clamp(SpectatorId, (int)SPEC_FOLLOW, MAX_CLIENTS - 1);
@@ -685,7 +680,7 @@ void CSpectator::Spectate(int SpectatorId)
 		return;
 	}
 
-	if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SpectatorId)
+	if(GameClient()->ViewSpecInfo().m_SpectatorId == SpectatorId) // bestclient
 		return;
 
 	if(Client()->IsSixup())
@@ -715,13 +710,15 @@ void CSpectator::SpectateClosest()
 		return;
 
 	const CGameClient::CSnapState &Snap = GameClient()->m_Snap;
-	const int SpectatorId = Snap.m_SpecInfo.m_SpectatorId;
+	const int SpectatorId = GameClient()->ViewSpecInfo().m_SpectatorId;
 
 	vec2 CurPosition = GameClient()->m_Camera.m_Center;
 	if(SpectatorId != SPEC_FREEVIEW)
 	{
-		const CNetObj_Character &CurCharacter = Snap.m_aCharacters[SpectatorId].m_Cur;
-		CurPosition = vec2(CurCharacter.m_X, CurCharacter.m_Y);
+		// bestclient
+		const CNetObj_Character &CurCharacter = GameClient()->ViewCharacter(SpectatorId).m_Cur;
+		CurPosition = GameClient()->m_FastPractice.LocalSpectating() ? GameClient()->ViewSpecInfo().m_Position : vec2(CurCharacter.m_X, CurCharacter.m_Y);
+		// bestclient
 	}
 
 	const int LocalId = Client()->State() != IClient::STATE_DEMOPLAYBACK ? Snap.m_LocalClientId : -1;
@@ -747,7 +744,7 @@ int CSpectator::FindClosestTee(vec2 Position, const std::array<const CNetObj_Cha
 		if(!pCharacter)
 			continue;
 		// Preserve the whole-unit distance and client ID tie break used for spectating.
-		const float Distance = std::floor(distance(Position, vec2(pCharacter->m_X, pCharacter->m_Y)));
+		const float Distance = std::floor(distance(Position, GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_aClients[ClientId].m_RenderPos : vec2(pCharacter->m_X, pCharacter->m_Y)));
 		if(Distance < ClosestDistance)
 		{
 			ClosestId = ClientId;

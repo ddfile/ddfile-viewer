@@ -30,11 +30,14 @@ public:
 	void OnShutdown() override;
 
 	bool IsPlayerBestClient(int ClientId) const;
-	bool IsPlayerBClient(int ClientId) { return IsPlayerBestClient(ClientId); }
+	bool IsPlayerBClient(int ClientId) const { return IsPlayerBestClient(ClientId); }
 	bool IsPlayerDeveloper(int ClientId) const;
 	bool IsPlayerFakeVersion(int ClientId) const;
 	bool IsPlayerLightEdition(int ClientId) const;
 	bool GetPlayerVersionLabel(int ClientId, char *pVersion, int VersionSize) const;
+	int PlayerIndicatorImage(int ClientId, bool *pIsBestClient = nullptr) const;
+	static int BrowserPlayerIndicatorImage(const CServerInfo::CClient &Player);
+	static int ServerIndicatorImage(const CServerInfo &Server);
 
 	const std::unordered_map<std::string, std::unordered_map<std::string, std::string>> &AllPlayerVersions() const { return m_BrowserCache.PlayerVersionsByServer(); }
 

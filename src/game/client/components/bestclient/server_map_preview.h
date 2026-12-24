@@ -12,6 +12,7 @@
 #include <game/client/ui.h>
 
 #include <memory>
+#include <string>
 
 class CEnvelopeState;
 class CLayers;
@@ -29,6 +30,7 @@ public:
 	~CServerMapPreview() override;
 
 	void OnInterfacesInit(CGameClient *pClient) override;
+	void Shutdown();
 	void Clear();
 	void Tick();
 	float RowHeight() const;
@@ -44,6 +46,10 @@ public:
 	void MarkUnavailable(const CServerInfo *pInfo);
 	void SetServer(const CServerInfo *pInfo);
 	void Render(CUIRect Rect, ColorRGBA FrameColor);
+	bool LoadLocal(const char *pName, const char *pPath);
+	void RenderLocal(const CUIRect &Rect, vec2 Center, float TileSize);
+	void RoundCorners(const CUIRect &Rect, ColorRGBA Surface, float Radius);
+	bool ResolveVoteThumbnail(const char *pName, const char *pMapper, int Stars, std::string &Url);
 
 private:
 	enum class EState
@@ -73,6 +79,7 @@ private:
 	bool m_SettledFrame = false;
 	bool m_LoadArmed = false;
 	bool m_MapInfoStarted = false;
+	bool m_MapInfoSaveToDisk = false;
 	char m_aKey[MAX_MAP_LENGTH + SHA256_MAXSTRSIZE]{};
 	char m_aMapName[MAX_MAP_LENGTH]{};
 	char m_aMapPath[IO_MAX_PATH_LENGTH]{};
@@ -93,7 +100,7 @@ private:
 	void HandleInput(const CUIRect &MapRect, const CUIRect &WheelRect, const CUIRect &Ignore);
 	void RenderMap(const CUIRect &Rect);
 	void RenderDifficulty(const CUIRect &Rect);
-	void EnsureMapDatabase();
+	void EnsureMapDatabase(bool Browser);
 	void PollMapDatabase();
 	void ParseMapDatabase(const char *pJson, unsigned Length);
 	bool DifficultyText(char *pText, int TextSize, ColorRGBA *pColor) const;

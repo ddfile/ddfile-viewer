@@ -177,6 +177,8 @@ void CLayerSwitch::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerSwitch::RecordStateChange(int x, int y, SSwitchTileStateChange::SData Previous, SSwitchTileStateChange::SData Current)
 {
+	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = SSwitchTileStateChange{true, Previous, Current};
 	else

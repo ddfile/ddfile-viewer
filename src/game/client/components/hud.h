@@ -94,6 +94,8 @@ private:
 	float m_Width, m_Height;
 	// bestclient
 	float m_LastHudWidth = -1.0f;
+	CUIRect m_WatermarkRect{};
+	bool m_CountersRendered = false;
 	// bestclient
 
 	int m_HudQuadContainerIndex;
@@ -128,7 +130,11 @@ private:
 	uint64_t m_CachedFreezeSkinRevision = 0;
 	CTeeRenderInfo m_CachedFreezeInfo;
 	int m_LastFps = -1;
-	float m_LastFpsWidth = -1.0f;
+	// bestclient
+	vec2 m_LastFpsPosition;
+	float m_LastFpsFontSize = -1.0f;
+	friend class CHudModules;
+	// bestclient
 	float m_PracticeLine1Width = -1.0f;
 	float m_PracticeLine2Width = -1.0f;
 	int m_LastMovementInfoTick = -1;
@@ -192,7 +198,7 @@ public:
 	void RenderSpectatorCountPreview() { RenderSpectatorCount(true); }
 	CUIRect GetDummyActionsHudEditorRect() const { return GetDummyActionsRect(true); }
 	void RenderDummyActionsPreview() { RenderDummyActions(true); }
-	CUIRect GetMovementInformationHudEditorRect() { return GetMovementInformationRect(true); }
+	CUIRect GetMovementInformationHudEditorRect() const { return GetMovementInformationRect(true); }
 	void RenderMovementInformationPreview() { RenderMovementInformation(true); }
 	CUIRect GetLocalTimeHudEditorRect() const { return GetLocalTimeRect(true); }
 	void RenderLocalTimePreview() { RenderLocalTime(true); }

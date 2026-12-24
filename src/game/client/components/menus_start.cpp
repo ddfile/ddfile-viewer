@@ -2,8 +2,6 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "menus_start.h"
 
-#include <algorithm>
-
 #include <engine/client/updater.h>
 #include <engine/font_icons.h>
 #include <engine/graphics.h>
@@ -13,6 +11,8 @@
 #include <engine/textrender.h>
 
 #include <generated/client_data.h>
+
+#include <algorithm>
 
 // bestclient
 #include <game/client/bc_menu_badges.h>
@@ -79,17 +79,7 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 	static CButtonContainer s_TryLightButton;
 	if(GameClient()->m_Menus.DoButton_Menu(&s_TryLightButton, BcLocalize("Try Light"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
 		Client()->ViewLink("https://github.com/BestProjectTeam/BestClient-Light");
-	{
-		BcMenuBadges::SBadge CornerNew = BcMenuBadges::New;
-		CornerNew.m_FontSize = 8.0f;
-		CornerNew.m_Rounding = 3.0f;
-		CUIRect NewBadge;
-		NewBadge.h = 11.0f;
-		NewBadge.w = TextRender()->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
-		NewBadge.x = Button.x + Button.w - NewBadge.w + 2.0f;
-		NewBadge.y = Button.y - 4.0f;
-		BcMenuBadges::DrawAt(Graphics(), Ui(), TextRender(), NewBadge, CornerNew);
-	}
+	BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), Button);
 	// bestclient
 
 	constexpr float LogoW = 360.0f;
@@ -117,87 +107,68 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 		Graphics()->QuadsEnd();
 	}
 
-	const auto ScaleButtonRect = [](const CUIRect &Base, float Scale) -> CUIRect {
-		CUIRect Out = Base;
-		Out.w *= Scale;
-		Out.h *= Scale;
-		Out.x = Base.x + (Base.w - Out.w) * 0.5f;
-		Out.y = Base.y + (Base.h - Out.h) * 0.5f;
-		return Out;
-	};
-
 	CUIRect aMenuButtons[MenuButtonCount];
 	{
 		float Y = BlockStartY + LogoH + LogoGap;
-		for(int i = 0; i < MenuButtonCount; ++i)
+		for(CUIRect &MenuButton : aMenuButtons)
 		{
-			aMenuButtons[i] = {Menu.x, Y, Menu.w, ButtonH};
+			MenuButton = {Menu.x, Y, Menu.w, ButtonH};
 			Y += ButtonH + ButtonGap;
 		}
 	}
 
-	static float s_aMenuButtonScale[MenuButtonCount] = {};
-	static bool s_MenuButtonScaleInit = false;
-	if(!s_MenuButtonScaleInit)
-	{
-		for(int i = 0; i < MenuButtonCount; ++i)
-			s_aMenuButtonScale[i] = 1.0f;
-		s_MenuButtonScaleInit = true;
-	}
+	// bestclient
+	CBcUiAnimations &UiAnimations = GameClient()->m_BcUiAnimations;
+	UiAnimations.UpdateMainMenuButtonScales(aMenuButtons, MenuButtonCount, Ui(), Client()->RenderFrameTime());
+	const auto ScaledButtonRect = [&](int Index) {
+		return CBcUiAnimations::ScaleMenuButtonRect(aMenuButtons[Index], UiAnimations.MainMenuButtonScale(Index));
+	};
+	// bestclient
 
 	{
-		const bool AnimEnabled = g_Config.m_BcMainMenuAnimation != 0;
-		int HoveredIndex = -1;
-		if(AnimEnabled)
-		{
-			for(int i = 0; i < MenuButtonCount; ++i)
-			{
-				const CUIRect Scaled = ScaleButtonRect(aMenuButtons[i], s_aMenuButtonScale[i]);
-				if(Ui()->MouseHovered(&Scaled))
-				{
-					HoveredIndex = i;
-					break;
-				}
-			}
-		}
-		const bool AnyHovered = HoveredIndex != -1;
-		const float HoverScale = 1.08f;
-		const float OtherScale = 0.94f;
-		const float Speed = (float)g_Config.m_BcMainMenuAnimationSpeed;
-		const float Blend = AnimEnabled ? std::clamp(Client()->RenderFrameTime() * Speed, 0.0f, 1.0f) : 1.0f;
-		for(int i = 0; i < MenuButtonCount; ++i)
-		{
-			const float Target = (AnimEnabled && AnyHovered) ? (i == HoveredIndex ? HoverScale : OtherScale) : 1.0f;
-			s_aMenuButtonScale[i] += (Target - s_aMenuButtonScale[i]) * Blend;
-		}
-	}
-
-	{
-		CUIRect ScaledButton = ScaleButtonRect(aMenuButtons[0], s_aMenuButtonScale[0]);
+		const CUIRect ScaledButton = ScaledButtonRect(0); // bestclient
 		static CButtonContainer s_PlayButton;
 		if((GameClient()->m_Menus.DoButton_MenuEx(&s_PlayButton, Localize("Play", "Start menu"), 0, &ScaledButton, BUTTONFLAG_LEFT, g_Config.m_ClShowStartMenuImages ? "play_game" : nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), true) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER) || CheckHotKey(KEY_P)))
 			NewPage = g_Config.m_UiPage >= CMenus::PAGE_INTERNET && g_Config.m_UiPage <= CMenus::PAGE_FAVORITE_COMMUNITY_5 ? g_Config.m_UiPage : CMenus::PAGE_INTERNET;
+		// bestclient
+		GameClient()->m_BestClient.RenderSeasonalButtonSnow(ScaledButton);
+		// bestclient
 	}
 
 	{
-		CUIRect ScaledButton = ScaleButtonRect(aMenuButtons[1], s_aMenuButtonScale[1]);
+		const CUIRect ScaledButton = ScaledButtonRect(1); // bestclient
 		static CButtonContainer s_DemoButton;
 		if((GameClient()->m_Menus.DoButton_MenuEx(&s_DemoButton, Localize("Demos"), 0, &ScaledButton, BUTTONFLAG_LEFT, g_Config.m_ClShowStartMenuImages ? "demos" : nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), true) || CheckHotKey(KEY_D)))
 			NewPage = CMenus::PAGE_DEMOS;
 	}
 
 	{
-		CUIRect ScaledButton = ScaleButtonRect(aMenuButtons[2], s_aMenuButtonScale[2]);
+		const CUIRect ScaledButton = ScaledButtonRect(2); // bestclient
 		static CButtonContainer s_MapEditorButton;
 		if((GameClient()->m_Menus.DoButton_MenuEx(&s_MapEditorButton, Localize("Editor"), 0, &ScaledButton, BUTTONFLAG_LEFT, g_Config.m_ClShowStartMenuImages ? "editor" : nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, GameClient()->Editor()->HasUnsavedData() ? ColorRGBA(0.0f, 1.0f, 0.0f, 0.25f) : ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), true) || CheckHotKey(KEY_E)))
 		{
 			g_Config.m_ClEditor = 1;
 			Input()->MouseModeRelative();
 		}
+
+		// bestclient
+		// "MULTIMAPPING" badge in the editor button's top-left corner
+		{
+			CUIRect Badge = ScaledButton;
+			Badge.VSplitLeft(90.0f, &Badge, nullptr);
+			Badge.HSplitTop(16.0f, &Badge, nullptr);
+			Badge.Margin(3.0f, &Badge);
+			Graphics()->DrawRect4(Badge.x, Badge.y, Badge.w, Badge.h,
+				ColorRGBA(0.62f, 0.28f, 0.95f, 1.0f), ColorRGBA(0.42f, 0.10f, 0.78f, 1.0f),
+				ColorRGBA(0.62f, 0.28f, 0.95f, 1.0f), ColorRGBA(0.42f, 0.10f, 0.78f, 1.0f),
+				IGraphics::CORNER_ALL, 4.0f);
+			Ui()->DoLabel(&Badge, "MULTIMAPPING", 8.0f, TEXTALIGN_MC);
+		}
+		// bestclient
 	}
 
 	{
-		CUIRect ScaledButton = ScaleButtonRect(aMenuButtons[3], s_aMenuButtonScale[3]);
+		const CUIRect ScaledButton = ScaledButtonRect(3); // bestclient
 		static CButtonContainer s_LocalServerButton;
 		const bool LocalServerRunning = GameClient()->m_LocalServer.IsServerRunning();
 		if((GameClient()->m_Menus.DoButton_MenuEx(&s_LocalServerButton, LocalServerRunning ? Localize("Stop server") : Localize("Run server"), 0, &ScaledButton, BUTTONFLAG_LEFT, g_Config.m_ClShowStartMenuImages ? "local_server" : nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, LocalServerRunning ? ColorRGBA(0.0f, 1.0f, 0.0f, 0.25f) : ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), true) || (CheckHotKey(KEY_R) && Input()->KeyPress(KEY_R))))
@@ -211,7 +182,7 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 
 	const CUIRect SettingsButton = aMenuButtons[4];
 	{
-		CUIRect ScaledButton = ScaleButtonRect(aMenuButtons[4], s_aMenuButtonScale[4]);
+		const CUIRect ScaledButton = ScaledButtonRect(4); // bestclient
 		static CButtonContainer s_SettingsButton;
 		if(GameClient()->m_Menus.DoButton_MenuEx(&s_SettingsButton, Localize("Settings"), 0, &ScaledButton, BUTTONFLAG_LEFT, g_Config.m_ClShowStartMenuImages ? "settings" : nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), true) || CheckHotKey(KEY_S))
 			NewPage = CMenus::PAGE_SETTINGS;

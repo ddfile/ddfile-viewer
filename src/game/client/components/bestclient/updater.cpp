@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX)
 static bool StrEndsWithNoCase(const char *pStr, const char *pSuffix)
 {
 	if(!pStr || !pSuffix)
@@ -34,9 +35,9 @@ static bool StrEndsWithNoCase(const char *pStr, const char *pSuffix)
 		return false;
 	return str_comp_nocase(pStr + StrLen - SuffixLen, pSuffix) == 0;
 }
+#endif
 
 static constexpr const char *GITHUB_RELEASES_URL = "https://api.github.com/repos/BestProjectTeam/BestClient/releases?per_page=10";
-static constexpr const char *GITHUB_LATEST_RELEASE_URL = "https://github.com/BestProjectTeam/BestClient/releases/latest";
 #if defined(CONF_PLATFORM_LINUX)
 static constexpr const char *UPDATE_ARCHIVE_PATH = "update/bestclient-release.tar.xz";
 #else
@@ -268,6 +269,7 @@ static bool ParseLatestRelease(json_value *pJson, char *pVersion, int VersionSiz
 	return false;
 }
 
+#if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX)
 static void StripFilename(char *pPath)
 {
 	if(!pPath)
@@ -283,6 +285,7 @@ static void StripFilename(char *pPath)
 	}
 	pPath[0] = '\0';
 }
+#endif
 
 CUpdater::CUpdater()
 {
@@ -484,7 +487,7 @@ void CUpdater::CheckForUpdate()
 
 #if !defined(CONF_FAMILY_WINDOWS) && !defined(CONF_PLATFORM_LINUX)
 	if(m_pClient)
-		m_pClient->ViewLink(GITHUB_LATEST_RELEASE_URL);
+		m_pClient->ViewLink("https://github.com/BestProjectTeam/BestClient/releases/latest");
 	return;
 #endif
 

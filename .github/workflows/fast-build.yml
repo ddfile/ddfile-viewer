@@ -43,7 +43,13 @@ jobs:
         sudo apt-get update -y
         # mount: /var/lib/grub/esp: special device /dev/disk/by-id/scsi-... does not exist.
         # sudo apt-get upgrade -y
-        sudo apt-get install pkg-config cmake ninja-build libfreetype6-dev libnotify-dev libsdl2-dev libsqlite3-dev libvulkan-dev glslang-tools spirv-tools libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libx264-dev libpng-dev valgrind gcovr libglew-dev -y
+        sudo apt-get install pkg-config cmake ninja-build libfreetype6-dev libnotify-dev libsdl2-dev libsqlite3-dev libvulkan-dev glslang-tools spirv-tools libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libx264-dev libpng-dev valgrind gcovr libglew-dev nasm -y
+
+    - name: Build static FFmpeg with GIF support
+      if: contains(matrix.os, 'ubuntu')
+      run: |
+        scripts/compile_libs/make_lib_ffmpeg_linux.sh "$RUNNER_TEMP/bestclient-ffmpeg"
+        echo "FFMPEG_ROOT=$RUNNER_TEMP/bestclient-ffmpeg" >> "$GITHUB_ENV"
 
     - name: Prepare macOS
       if: contains(matrix.os, 'macOS')
@@ -72,6 +78,7 @@ jobs:
       uses: Swatinem/rust-cache@v2
 
     - name: Install Vulkan SDK
+      if: ${{ !contains(matrix.os, 'macOS') }}
       uses: humbletim/install-vulkan-sdk@v1.2
       with:
         version: 1.3.296.0
@@ -127,46 +134,28 @@ jobs:
     - name: Prepare
       run: |
         sudo apt-get update -y
-        sudo apt-get install cmake ninja-build openjdk-21-jdk p7zip-full curl glslang-tools openssl
+        sudo apt-get install cmake ninja-build openjdk-21-jdk p7zip-full curl glslang-tools openssl spirv-tools
         cargo install cargo-ndk
         rustup target add armv7-linux-androideabi
         rustup target add i686-linux-android
         rustup target add aarch64-linux-android
         rustup target add x86_64-linux-android
-        mkdir ~/Android
-        cd ~/Android
-        mkdir Sdk
-        cd Sdk
-        mkdir ndk
-        cd ndk
-        wget --quiet https://dl.google.com/android/repository/android-ndk-r26d-linux.zip
-        unzip android-ndk-r26d-linux.zip
-        rm android-ndk-r26d-linux.zip
-        cd ~/Android/Sdk
-        mkdir build-tools
-        cd build-tools
-        wget --quiet https://dl.google.com/android/repository/build-tools_r30.0.3-linux.zip
-        unzip build-tools_r30.0.3-linux.zip
-        rm build-tools_r30.0.3-linux.zip
-        mv android-11 30.0.3
-        cd ~/Android/Sdk
-        mkdir cmdline-tools
-        cd cmdline-tools
-        wget --quiet https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-        unzip commandlinetools-linux-11076708_latest.zip
-        rm commandlinetools-linux-11076708_latest.zip
-        mv cmdline-tools latest
-        yes | latest/bin/sdkmanager --licenses
+        scripts/android/download_android_sdk.sh "$RUNNER_TEMP"
 
     - name: Build
       env:
+        JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
         TW_KEY_NAME: /home/runner/DDNet.jks
         TW_KEY_ALIAS: DDNet-Key
         VERSION: ${{ secrets.VERSION }}
       run: |
+        export PATH="$JAVA_HOME/bin:$PATH"
+        java -version
         printf '%s' "$VERSION" | base64 -d > "$GITHUB_WORKSPACE/versioninfo.h"
         export TW_KEY_PW="$(openssl rand -base64 32)"
         keytool -genkey -v -keystore "$TW_KEY_NAME" -keyalg RSA -keysize 2048 -validity 10000 -alias "$TW_KEY_ALIAS" -storepass "$TW_KEY_PW" -dname "CN=DDNet CI, OU=DDNet, O=DDNet"
+        export ANDROID_HOME="$RUNNER_TEMP/Android/Sdk"
+        unset ANDROID_SDK_ROOT
         mkdir build-android
         scripts/android/cmake_android.sh all DDNet org.ddnet.client Release build-android
         mkdir artifacts

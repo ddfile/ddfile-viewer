@@ -82,7 +82,8 @@ public:
 		bool m_BestClient = false;
 		bool m_BestClientDeveloper = false;
 		bool m_BestClientFake = false;
-		bool m_BestClientLight = false; // bestclient
+		bool m_BestClientLight = false;
+		bool m_BestClientEgo = false; // bestclient
 
 		// bestclient
 		// skin info 0.6
@@ -139,7 +140,10 @@ public:
 	bool m_HasBestClientPlayers = false;
 	int m_NumBestClientDeveloperPlayers = 0;
 	bool m_HasBestClientDeveloperPlayers = false;
+	int m_NumBestClientOriginalPlayers = 0; // bestclient
 	int m_NumBestClientLightPlayers = 0;
+	int m_NumBestClientEgoPlayers = 0; // bestclient
+	int m_NumRushiePlayers = 0; // bestclient
 	bool m_HasMapSha256 = false;
 	SHA256_DIGEST m_MapSha256{};
 	char m_aMapUrl[512]{};
@@ -297,6 +301,9 @@ class IServerBrowser : public IInterface
 {
 	MACRO_INTERFACE("serverbrowser")
 public:
+	// bestclient
+	int m_TrainingPort = 0;
+	// bestclient
 	/* Constants: Server Browser Sorting
 		SORT_NAME - Sort by name.
 		SORT_PING - Sort by ping.
@@ -318,6 +325,7 @@ public:
 		SORT_FAVORITES,
 		// bestclient
 		SORT_NUMBESTCLIENT,
+		SORT_NUMRUSHIE,
 		// bestclient
 	};
 
@@ -380,6 +388,7 @@ public:
 		bool m_Developer;
 		bool m_Fake;
 		bool m_Light;
+		bool m_Ego; // bestclient
 	};
 	// bestclient
 

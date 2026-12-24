@@ -55,6 +55,7 @@ CBinds::CBinds()
 {
 	mem_zero(m_aapKeyBindings, sizeof(m_aapKeyBindings));
 	m_SpecialBinds.m_pBinds = this;
+	m_HandlingNewBind = false;
 }
 
 CBinds::~CBinds()
@@ -159,6 +160,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 		});
 		if(ActiveBind == m_vActiveBinds.end())
 		{
+			m_HandlingNewBind = true;
 			const auto &&OnKeyPress = [&](int Mask) {
 				// Have to copy bind because it can unbind itself during ExecuteLineStroked
 				const std::string BindCopy = Source.m_aapKeyBindings[Mask][Event.m_Key];
@@ -179,6 +181,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 				OnKeyPress(Slot.m_ModifierMask);
 				Handled = true;
 			}
+			m_HandlingNewBind = false;
 		}
 		else
 		{

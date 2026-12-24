@@ -25,6 +25,7 @@ public:
 		AUTOMATED,
 	};
 
+	bool m_aMouseOnAction[NUM_DUMMIES];
 	vec2 m_aMousePos[NUM_DUMMIES];
 	vec2 m_aMousePosOnAction[NUM_DUMMIES];
 	vec2 m_aTargetPos[NUM_DUMMIES];
@@ -57,9 +58,11 @@ public:
 
 	int SnapInput(int *pData);
 	void ClampMousePos();
+	vec2 CursorWorldPos() const; // bestclient
 	void ResetInput(int Dummy);
 	static void ResetInputActions(CNetObj_PlayerInput &Input);
 	bool CheckNewInput();
+	CNetObj_PlayerInput FastInputSnapshot(int Dummy) const; // bestclient
 
 	// bestclient
 	void InputDebounce(int Dummy, int Input);
@@ -90,5 +93,8 @@ private:
 	static void ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData);
 	static void ConKeyInputSet(IConsole::IResult *pResult, void *pUserData);
 	static void ConKeyInputNextPrevWeapon(IConsole::IResult *pResult, void *pUserData);
+	static void ConTpToCursor(IConsole::IResult *pResult, void *pUserData);
+	static void ConTpDummyToCursor(IConsole::IResult *pResult, void *pUserData);
+	void SendPracticeTeleportToCursor(int Conn);
 };
 #endif

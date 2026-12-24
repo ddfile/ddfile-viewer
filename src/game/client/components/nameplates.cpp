@@ -36,7 +36,7 @@ public:
 	bool m_Recorded = false;
 	ColorRGBA m_Color;
 	bool m_ShowName;
-	char m_aName[std::max((size_t)MAX_NAME_LENGTH, (size_t)protocol7::MAX_NAME_ARRAY_SIZE)];
+	char m_aName[std::max((size_t)MAX_NAME_LENGTH, (size_t)protocol7::MAX_NAME_ARRAY_SIZE) + 12]; // bestclient
 	bool m_ShowFriendMark;
 	bool m_ShowClientId;
 	int m_ClientId;
@@ -85,10 +85,7 @@ public:
 	// bestclient
 	bool m_ShowBClientIndicator;
 	float m_FontSizeBClientIndicator;
-	bool m_IsUserBClientIndicator;
-	bool m_IsUserDeveloperIndicator;
-	bool m_IsUserFakeIndicator;
-	bool m_IsUserLightIndicator;
+	int m_ClientIndicatorImage;
 	bool m_ShowBClientVersion;
 	float m_FontSizeBClientVersion;
 	char m_aBClientVersion[32];
@@ -901,9 +898,9 @@ protected:
 		}
 		m_ShiftOnInvis = !g_Config.m_BcClientIndicatorInNamePlateDynamic;
 		m_Size = vec2(Data.m_FontSizeBClientIndicator + DEFAULT_PADDING, Data.m_FontSizeBClientIndicator + DEFAULT_PADDING);
-		m_Visible = Data.m_IsUserBClientIndicator;
-		const int ImageId = Data.m_IsUserDeveloperIndicator ? IMAGE_BCDEVICON : (Data.m_IsUserFakeIndicator ? IMAGE_BCFAKEICON : (Data.m_IsUserLightIndicator ? IMAGE_BCLIGHTICON : IMAGE_BCICON));
-		m_Texture = g_pData->m_aImages[ImageId].m_Id;
+		m_Visible = Data.m_ClientIndicatorImage >= 0;
+		if(m_Visible)
+			m_Texture = g_pData->m_aImages[Data.m_ClientIndicatorImage].m_Id;
 		m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, Data.m_Color.a);
 	}
 
@@ -1330,7 +1327,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	// bestclient
 
 	// Get screen edges to avoid rendering offscreen
-	CScreenRect ScreenRect = Graphics()->GetScreen();
+	CScreenRect ScreenRect = Graphics()->GetScreenBounds(); // bestclient
 
 	// Assume that the name plate fits into a 800x800 box placed directly above the tee
 	ScreenRect.m_TopLeft.x -= 400;
@@ -1349,6 +1346,12 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_ShowName = pPlayerInfo->m_Local ? g_Config.m_ClNamePlatesOwn : g_Config.m_ClNamePlates;
 	str_copy(Data.m_aName, ClientData.m_aName);
 	// bestclient
+	const int Countdown = GameClient()->m_Training.SecondsLeft(pPlayerInfo->m_ClientId);
+	if(Countdown >= 0)
+	{
+		str_format(Data.m_aName, sizeof(Data.m_aName), "%s%s%d", Data.m_ShowName ? ClientData.m_aName : "", Data.m_ShowName ? "  " : "", Countdown);
+		Data.m_ShowName = true;
+	}
 	bool DemoTeeClanOverride = false;
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
@@ -1388,7 +1391,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	if(OtherTeam)
 		Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
 	// bestclient
-	if(GameClient()->m_FastPractice.Enabled() && !GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(pPlayerInfo->m_ClientId))
+	if(GameClient()->m_FastPractice.Enabled() && !GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(pPlayerInfo->m_ClientId)) // bestclient
 		Alpha = std::min(Alpha, 0.5f);
 	// bestclient
 
@@ -1417,7 +1420,9 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.PrepareDirection(pPlayerInfo->m_Local);
 	if(Data.m_ShowDirection)
 	{
-		if(Client()->State() != IClient::STATE_DEMOPLAYBACK &&
+		if(GameClient()->m_FastPractice.IsPaused(pPlayerInfo->m_ClientId)) // bestclient
+			Data.m_ShowDirection = false;
+		else if(Client()->State() != IClient::STATE_DEMOPLAYBACK && // bestclient
 			pPlayerInfo->m_ClientId == GameClient()->m_aLocalIds[!g_Config.m_ClDummy])
 		{
 			const auto &InputData = GameClient()->m_Controls.m_aInputData[!g_Config.m_ClDummy];
@@ -1430,7 +1435,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 		}
 		else
 		{
-			const auto &Character = GameClient()->m_Snap.m_aCharacters[pPlayerInfo->m_ClientId];
+			const auto &Character = GameClient()->ViewCharacter(pPlayerInfo->m_ClientId);
 			Data.SetDirection(Character.m_Cur.m_Direction, (Character.m_Cur.m_Jumped & 1) != 0);
 		}
 	}
@@ -1442,16 +1447,14 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	// bestclient
 	Data.m_ShowBClientIndicator = g_Config.m_BcClientIndicatorInNamePlate &&
 				      (!pPlayerInfo->m_Local || g_Config.m_BcClientIndicatorInNamePlateAboveSelf);
-	Data.m_IsUserBClientIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerBClient(pPlayerInfo->m_ClientId);
-	Data.m_IsUserDeveloperIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerDeveloper(pPlayerInfo->m_ClientId);
-	Data.m_IsUserFakeIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerFakeVersion(pPlayerInfo->m_ClientId);
-	Data.m_IsUserLightIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerLightEdition(pPlayerInfo->m_ClientId);
+	bool IsBestClient = false;
+	Data.m_ClientIndicatorImage = Data.m_ShowBClientIndicator ? GameClient()->m_ClientIndicator.PlayerIndicatorImage(pPlayerInfo->m_ClientId, &IsBestClient) : -1;
 	Data.m_ShowVoiceTalking = g_Config.m_BcVoiceChatNameplateIcon != 0 &&
 				  GameClient()->m_VoiceChat.IsClientTalking(pPlayerInfo->m_ClientId);
 	Data.m_ShowBClientVersion = false;
 	Data.m_FontSizeBClientVersion = 0.0f;
 	Data.m_aBClientVersion[0] = '\0';
-	if(g_Config.m_IndicatorVersion && Data.m_IsUserBClientIndicator)
+	if(g_Config.m_IndicatorVersion && IsBestClient)
 	{
 		Data.m_ShowBClientVersion = GameClient()->m_ClientIndicator.GetPlayerVersionLabel(pPlayerInfo->m_ClientId, Data.m_aBClientVersion, sizeof(Data.m_aBClientVersion));
 		Data.m_FontSizeBClientVersion = std::max(10.0f, Data.m_FontSize * 0.75f);
@@ -1461,12 +1464,12 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_FontSizeTeeCoords = Data.m_FontSize;
 	// bestclient
 
-	const bool Following = (GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_MultiViewActivated && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW);
+	const bool Following = (GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_MultiViewActivated && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW); // bestclient
 	if(GameClient()->m_Snap.m_LocalClientId != -1 || Following)
 	{
-		const int SelectedId = Following ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
-		const CGameClient::CSnapState::CCharacterInfo &Selected = GameClient()->m_Snap.m_aCharacters[SelectedId];
-		const CGameClient::CSnapState::CCharacterInfo &Other = GameClient()->m_Snap.m_aCharacters[pPlayerInfo->m_ClientId];
+		const int SelectedId = Following ? GameClient()->ViewSpecInfo().m_SpectatorId : GameClient()->m_Snap.m_LocalClientId; // bestclient
+		const CGameClient::CSnapState::CCharacterInfo &Selected = GameClient()->ViewCharacter(SelectedId); // bestclient
+		const CGameClient::CSnapState::CCharacterInfo &Other = GameClient()->ViewCharacter(pPlayerInfo->m_ClientId); // bestclient
 
 		if((Selected.m_HasExtendedData || GameClient()->m_aClients[SelectedId].m_SpecCharPresent) && Other.m_HasExtendedData)
 		{
@@ -1623,21 +1626,19 @@ void CNamePlates::RenderNamePlatePreview(vec2 Position, int Dummy)
 		TeeRenderInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClDummySkin));
 		TeeRenderInfo.ApplyColors(g_Config.m_ClDummyUseCustomColor, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet);
 	}
+	GameClient()->m_BestClient.ApplyClientSideSkinForSlot(TeeRenderInfo, Dummy); // bestclient
 	TeeRenderInfo.m_Size = 64.0f;
 
 	// bestclient
 	Data.m_ShowBClientIndicator = g_Config.m_BcClientIndicatorInNamePlate &&
 				      (Dummy != 0 || g_Config.m_BcClientIndicatorInNamePlateAboveSelf);
 	Data.m_FontSizeBClientIndicator = FontSizeBClientIndicator;
-	Data.m_IsUserBClientIndicator = Data.m_ShowBClientIndicator;
-	Data.m_IsUserDeveloperIndicator = false;
-	Data.m_IsUserFakeIndicator = false;
-	Data.m_IsUserLightIndicator = false;
+	Data.m_ClientIndicatorImage = Data.m_ShowBClientIndicator ? IMAGE_BCICON : -1;
 	Data.m_ShowVoiceTalking = g_Config.m_BcVoiceChatNameplateIcon != 0;
 	Data.m_ShowBClientVersion = false;
 	Data.m_FontSizeBClientVersion = std::max(10.0f, FontSize * 0.75f);
 	Data.m_aBClientVersion[0] = '\0';
-	if(g_Config.m_IndicatorVersion && Data.m_IsUserBClientIndicator)
+	if(g_Config.m_IndicatorVersion && Data.m_ShowBClientIndicator)
 	{
 		Data.m_ShowBClientVersion = true;
 		str_copy(Data.m_aBClientVersion, BESTCLIENT_VERSION, sizeof(Data.m_aBClientVersion));
@@ -1718,13 +1719,14 @@ void CNamePlates::OnRender()
 			continue;
 
 		// Each player can also have a spectator char whose name plate is displayed independently
-		if(GameClient()->m_aClients[i].m_SpecCharPresent)
+		const bool Practice = GameClient()->m_FastPractice.IsPracticeParticipant(i); // bestclient
+		if(Practice ? GameClient()->m_FastPractice.IsSpecCharacter(i) : GameClient()->m_aClients[i].m_SpecCharPresent) // bestclient
 		{
-			const vec2 RenderPos = GameClient()->m_aClients[i].m_SpecChar;
+			const vec2 RenderPos = Practice ? GameClient()->m_aClients[i].m_RenderPos : GameClient()->m_aClients[i].m_SpecChar; // bestclient
 			RenderNamePlateGame(RenderPos, pInfo, 0.4f);
 		}
 		// Only render name plates for active characters
-		if(GameClient()->m_Snap.m_aCharacters[i].m_Active)
+		if(GameClient()->ViewCharacter(i).m_Active) // bestclient
 		{
 			// TClient
 			if(GameClient()->m_aClients[i].m_IsVolleyBall)

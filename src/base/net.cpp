@@ -9,6 +9,7 @@
 #include "str.h"
 #include "windows.h"
 
+#include <algorithm> // bestclient
 #include <chrono>
 #include <iterator> // std::size
 #include <string_view>
@@ -25,6 +26,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h> // bestclient
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 
@@ -431,7 +433,6 @@ bool net_addr_is_local(const NETADDR *addr)
 	}
 
 	dbg_assert_failed("unknown NETADDR type %d", addr->type);
-	return false;
 }
 
 int net_addr_from_str(NETADDR *addr, const char *string)
@@ -733,6 +734,15 @@ int net_would_block()
 #endif
 }
 
+static bool net_address_in_use()
+{
+#if defined(CONF_FAMILY_WINDOWS)
+	return net_errno() == WSAEADDRINUSE;
+#else
+	return net_errno() == EADDRINUSE;
+#endif
+}
+
 int net_socket_read_wait(NETSOCKET sock, std::chrono::nanoseconds nanoseconds)
 {
 	const int64_t microseconds = std::chrono::duration_cast<std::chrono::microseconds>(nanoseconds).count();
@@ -840,7 +850,9 @@ static void priv_net_close_all_sockets(NETSOCKET sock)
 	free(sock);
 }
 
-static int priv_net_create_socket(int domain, int type, const NETADDR *bindaddr)
+// `address_in_use` is only ever set to `true`, so the same variable can be
+// passed for all sockets of one `NETSOCKET`.
+static int priv_net_create_socket(int domain, int type, const NETADDR *bindaddr, bool *address_in_use)
 {
 	int sock = socket(domain, type, 0);
 	if(sock < 0)
@@ -902,6 +914,10 @@ static int priv_net_create_socket(int domain, int type, const NETADDR *bindaddr)
 
 	if(bind(sock, (sockaddr *)&addr, addr_len) != 0)
 	{
+		if(net_address_in_use())
+		{
+			*address_in_use = true;
+		}
 		log_error("net", "Failed to bind socket with domain %d and type %d (%s)", domain, type, net_error_message().c_str());
 		priv_net_close_socket(sock);
 		return -1;
@@ -914,12 +930,13 @@ NETSOCKET net_udp_create(NETADDR bindaddr)
 {
 	NETSOCKET sock = (NETSOCKET_INTERNAL *)malloc(sizeof(*sock));
 	*sock = invalid_socket;
+	bool address_in_use = false;
 
 	if(bindaddr.type & NETTYPE_IPV4)
 	{
 		NETADDR bindaddr_ipv4 = bindaddr;
 		bindaddr_ipv4.type = NETTYPE_IPV4;
-		const int socket = priv_net_create_socket(AF_INET, SOCK_DGRAM, &bindaddr_ipv4);
+		const int socket = priv_net_create_socket(AF_INET, SOCK_DGRAM, &bindaddr_ipv4, &address_in_use);
 		if(socket >= 0)
 		{
 			sock->type |= NETTYPE_IPV4;
@@ -963,7 +980,7 @@ NETSOCKET net_udp_create(NETADDR bindaddr)
 	{
 		NETADDR bindaddr_ipv6 = bindaddr;
 		bindaddr_ipv6.type = NETTYPE_IPV6;
-		const int socket = priv_net_create_socket(AF_INET6, SOCK_DGRAM, &bindaddr_ipv6);
+		const int socket = priv_net_create_socket(AF_INET6, SOCK_DGRAM, &bindaddr_ipv6, &address_in_use);
 		if(socket >= 0)
 		{
 			sock->type |= NETTYPE_IPV6;
@@ -1006,9 +1023,9 @@ NETSOCKET net_udp_create(NETADDR bindaddr)
 	}
 #endif
 
-	if(sock->type == NETTYPE_INVALID)
+	if(sock->type == NETTYPE_INVALID || address_in_use)
 	{
-		free(sock);
+		priv_net_close_all_sockets(sock);
 		sock = nullptr;
 	}
 	else
@@ -1270,12 +1287,13 @@ NETSOCKET net_tcp_create(NETADDR bindaddr)
 {
 	NETSOCKET sock = (NETSOCKET_INTERNAL *)malloc(sizeof(*sock));
 	*sock = invalid_socket;
+	bool address_in_use = false;
 
 	if(bindaddr.type & NETTYPE_IPV4)
 	{
 		NETADDR bindaddr_ipv4 = bindaddr;
 		bindaddr_ipv4.type = NETTYPE_IPV4;
-		const int socket4 = priv_net_create_socket(AF_INET, SOCK_STREAM, &bindaddr_ipv4);
+		const int socket4 = priv_net_create_socket(AF_INET, SOCK_STREAM, &bindaddr_ipv4, &address_in_use);
 		if(socket4 >= 0)
 		{
 			sock->type |= NETTYPE_IPV4;
@@ -1287,7 +1305,7 @@ NETSOCKET net_tcp_create(NETADDR bindaddr)
 	{
 		NETADDR bindaddr_ipv6 = bindaddr;
 		bindaddr_ipv6.type = NETTYPE_IPV6;
-		const int socket6 = priv_net_create_socket(AF_INET6, SOCK_STREAM, &bindaddr_ipv6);
+		const int socket6 = priv_net_create_socket(AF_INET6, SOCK_STREAM, &bindaddr_ipv6, &address_in_use);
 		if(socket6 >= 0)
 		{
 			sock->type |= NETTYPE_IPV6;
@@ -1295,9 +1313,9 @@ NETSOCKET net_tcp_create(NETADDR bindaddr)
 		}
 	}
 
-	if(sock->type == NETTYPE_INVALID)
+	if(sock->type == NETTYPE_INVALID || address_in_use)
 	{
-		free(sock);
+		priv_net_close_all_sockets(sock);
 		sock = nullptr;
 	}
 
@@ -1386,10 +1404,53 @@ int net_tcp_connect(NETSOCKET sock, const NETADDR *a)
 int net_tcp_connect_non_blocking(NETSOCKET sock, NETADDR bindaddr)
 {
 	net_set_non_blocking(sock);
-	int res = net_tcp_connect(sock, &bindaddr);
-	net_set_blocking(sock);
-	return res;
+	return net_tcp_connect(sock, &bindaddr); // bestclient
 }
+
+// bestclient
+int net_tcp_set_nodelay(NETSOCKET sock)
+{
+	int flag = 1;
+	int result = -1;
+	if(sock->ipv4sock >= 0)
+		result = setsockopt(sock->ipv4sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&flag, sizeof(flag));
+	if(sock->ipv6sock >= 0)
+		result = setsockopt(sock->ipv6sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&flag, sizeof(flag));
+	return result;
+}
+
+int net_tcp_connect_poll(NETSOCKET sock)
+{
+	fd_set writefds;
+	FD_ZERO(&writefds);
+	int maxfd = -1;
+	if(sock->ipv4sock >= 0)
+	{
+		FD_SET(sock->ipv4sock, &writefds);
+		maxfd = sock->ipv4sock;
+	}
+	if(sock->ipv6sock >= 0)
+	{
+		FD_SET(sock->ipv6sock, &writefds);
+		maxfd = std::max(maxfd, sock->ipv6sock);
+	}
+	if(maxfd < 0)
+		return -1;
+
+	struct timeval tv = {};
+	int SelectResult = select(maxfd + 1, nullptr, &writefds, nullptr, &tv);
+	if(SelectResult <= 0)
+		return SelectResult;
+
+	int SockError = 0;
+	socklen_t Len = sizeof(SockError);
+	if(sock->ipv4sock >= 0 && FD_ISSET(sock->ipv4sock, &writefds) && getsockopt(sock->ipv4sock, SOL_SOCKET, SO_ERROR, (char *)&SockError, &Len) == 0)
+		return SockError == 0 ? 1 : -1;
+	if(sock->ipv6sock >= 0 && FD_ISSET(sock->ipv6sock, &writefds) && getsockopt(sock->ipv6sock, SOL_SOCKET, SO_ERROR, (char *)&SockError, &Len) == 0)
+		return SockError == 0 ? 1 : -1;
+	return -1;
+}
+// bestclient
 
 // bestclient
 int net_tcp_connect_timeout(NETSOCKET sock, const NETADDR *addr, int TimeoutMs)

@@ -88,6 +88,8 @@ void CPlayers::RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float Hand
 	Graphics()->SelectSprite7(client_data7::SPRITE_TEE_HAND);
 	Graphics()->QuadsDraw(&QuadHand, 1);
 	Graphics()->QuadsEnd();
+	if(pInfo->m_EnchantmentTime >= 0.0f) // bestclient
+		BestClientDrawGlint(Graphics(), HandPos, vec2(2 * BaseSize, 2 * BaseSize), HandAngle, pInfo->m_EnchantmentTime, Alpha, 0, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_TEE_HAND]); // bestclient
 }
 
 void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha)
@@ -103,6 +105,8 @@ void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float Hand
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, NUM_WEAPONS * 2, HandPos.x, HandPos.y, HandScale, HandScale);
 	Graphics()->TextureSet(pSkinTextures->m_Hands);
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, NUM_WEAPONS * 2 + 1, HandPos.x, HandPos.y, HandScale, HandScale);
+	if(pInfo->m_EnchantmentTime >= 0.0f)
+		BestClientDrawGlint(Graphics(), HandPos, vec2(20.0f, 20.0f) * HandScale, HandAngle, pInfo->m_EnchantmentTime, Alpha);
 	// bestclient
 }
 
@@ -129,6 +133,11 @@ float CPlayers::GetPlayerTargetAngle(
 	int ClientId,
 	float Intra)
 {
+	// bestclient
+	if(GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) &&
+		(GameClient()->m_FastPractice.Spectating() || ClientId != GameClient()->m_FastPractice.ControlledPracticeId()))
+		return pPlayerChar->m_Angle / 256.0f;
+	// bestclient
 	if(GameClient()->PredictDummy() && GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId)
 	{
 		const CNetObj_PlayerInput &Input = g_Config.m_ClDummyHammer ? GameClient()->m_HammerInput : GameClient()->m_DummyInput;
@@ -137,7 +146,7 @@ float CPlayers::GetPlayerTargetAngle(
 
 	// with dummy copy, use the same angle as local player
 	if((GameClient()->m_Snap.m_LocalClientId == ClientId || (GameClient()->PredictDummy() && g_Config.m_ClDummyCopyMoves && GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId)) &&
-		!GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		!GameClient()->ViewSpecInfo().m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK) // bestclient
 	{
 		// TClient
 		vec2 Direction = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
@@ -522,15 +531,14 @@ void CPlayers::RenderHook(
 
 	CTeeRenderInfo RenderInfo = *pRenderInfo;
 
-	// don't render hooks to not active character cores
-	if(pPlayerChar->m_HookedPlayer != -1 && !GameClient()->m_Snap.m_aCharacters[pPlayerChar->m_HookedPlayer].m_Active)
-		return;
+	if(BestClientShouldEnchant(GameClient(), ClientId)) // bestclient
+		RenderInfo.m_EnchantmentTime = Client()->LocalTime(); // bestclient
 
 	// bestclient
-	if(GameClient()->m_FastPractice.Enabled() && !GameClient()->m_Snap.m_SpecInfo.m_Active &&
-		ClientId >= 0 && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) &&
-		in_range(pPlayerChar->m_HookedPlayer, MAX_CLIENTS - 1) &&
-		GameClient()->m_FastPractice.IsPracticeParticipant(pPlayerChar->m_HookedPlayer))
+	const int TargetId = pPlayerChar->m_HookedPlayer;
+	const auto &Practice = GameClient()->m_FastPractice;
+	if(TargetId != -1 && (!in_range(TargetId, MAX_CLIENTS - 1) || !GameClient()->ViewCharacter(TargetId).m_Active ||
+				     Practice.IsPracticeParticipant(ClientId) != Practice.IsPracticeParticipant(TargetId)))
 		return;
 	// bestclient
 
@@ -542,7 +550,7 @@ void CPlayers::RenderHook(
 	if(ClientId == -2) // ghost
 		Alpha = g_Config.m_ClRaceGhostAlpha / 100.0f;
 	// bestclient
-	if(ClientId >= 0 && GameClient()->m_FastPractice.Enabled() && !GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
+	if(ClientId >= 0 && GameClient()->m_FastPractice.Enabled() && !GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId)) // bestclient
 		Alpha = std::min(Alpha, 0.5f);
 	// bestclient
 
@@ -558,26 +566,14 @@ void CPlayers::RenderHook(
 
 	vec2 HookPos;
 
-	if(in_range(pPlayerChar->m_HookedPlayer, MAX_CLIENTS - 1))
-	{
-		// bestclient
-		const bool HookTargetOutsidePractice = GameClient()->m_FastPractice.Enabled() &&
-						       GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) &&
-						       !GameClient()->m_FastPractice.IsPracticeParticipant(pPlayerChar->m_HookedPlayer);
-		if(HookTargetOutsidePractice)
-			HookPos = mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Player.m_HookX, Player.m_HookY), Intra);
-		else
-		{
-			HookPos = GameClient()->m_aClients[pPlayerChar->m_HookedPlayer].m_RenderPos;
-			if(g_Config.m_TcSwapGhosts && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
-			{
-				HookPos = GameClient()->GetSmoothPos(pPlayerChar->m_HookedPlayer);
-			}
-		}
-		// bestclient
-	}
-	else
+	// bestclient
+	if(TargetId == -1)
 		HookPos = mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Player.m_HookX, Player.m_HookY), Intra);
+	else if(!Practice.IsPracticeParticipant(ClientId) && g_Config.m_TcSwapGhosts && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
+		HookPos = GameClient()->GetSmoothPos(TargetId);
+	else
+		HookPos = GameClient()->m_aClients[TargetId].m_RenderPos;
+	// bestclient
 
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	const bool Rainbow = g_Config.m_TcRainbowHook && (g_Config.m_TcRainbowOthers || Local);
@@ -610,7 +606,8 @@ void CPlayers::DrawHook(const CScreenRect &ScreenRect, const CTeeRenderInfo &Ren
 	float d = distance(Pos, HookPos);
 	vec2 Dir = normalize(Pos - HookPos);
 
-	Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHookHead);
+	const auto HookTextures = GameClient()->m_BestClient.HookTextures(ClientId); // bestclient
+	Graphics()->TextureSet(HookTextures.m_Head); // bestclient
 	Graphics()->QuadsSetRotation(angle(Dir) + pi);
 	// render head
 	int QuadOffset = NUM_WEAPONS * 2 + 2;
@@ -630,7 +627,7 @@ void CPlayers::DrawHook(const CScreenRect &ScreenRect, const CTeeRenderInfo &Ren
 		s_aHookChainRenderInfo[HookChainCount].m_Scale = 1;
 		s_aHookChainRenderInfo[HookChainCount].m_Rotation = angle(Dir) + pi;
 	}
-	Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHookChain);
+	Graphics()->TextureSet(HookTextures.m_Chain); // bestclient
 	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, QuadOffset, HookChainCount, s_aHookChainRenderInfo);
 
 	Graphics()->QuadsSetRotation(0);
@@ -726,7 +723,7 @@ void CPlayers::RenderPlayer(
 	if(ClientId == -2) // ghost
 		Alpha = g_Config.m_ClRaceGhostAlpha / 100.0f;
 	// bestclient
-	if(ClientId >= 0 && GameClient()->m_FastPractice.Enabled() && !GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
+	if(ClientId >= 0 && GameClient()->m_FastPractice.Enabled() && !GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId)) // bestclient
 		Alpha = std::min(Alpha, 0.5f);
 	// bestclient
 	// TODO: snd_game_volume_others
@@ -756,6 +753,7 @@ void CPlayers::RenderPlayer(
 		AttackTime = LastAttackTime = pRecording->m_AttackTime;
 	}
 	else if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsPredictedLocal && GameClient()->AntiPingGunfire())
+	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsPredictedLocal && (GameClient()->AntiPingGunfire() || GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))) // bestclient
 	{
 		PredictLocalWeapons = true;
 		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
@@ -834,8 +832,8 @@ void CPlayers::RenderPlayer(
 	bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
 	bool Inactive = pRecording ? pRecording->m_Inactive : ClientId >= 0 && (GameClient()->m_aClients[ClientId].m_Afk || GameClient()->m_aClients[ClientId].m_Paused);
 	// bestclient
-	if(!pRecording && Inactive && GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
-		Inactive = false;
+	if(!pRecording && GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
+		Inactive = GameClient()->m_FastPractice.IsPaused(ClientId);
 	// bestclient
 
 	// bestclient
@@ -889,35 +887,42 @@ void CPlayers::RenderPlayer(
 	if(!pRecording && !InAir && WantOtherDir && length(Vel * 50) > 500.0f)
 		GameClient()->m_Effects.SkidTrail(Position, Vel, Player.m_Direction, Alpha, Volume);
 
+	// bestclient
+	const float SkinGlintTime = !RenderGhost && BestClientShouldEnchant(GameClient(), ClientId) ? Client()->LocalTime() : -1.0f;
+	RenderInfo.m_EnchantmentTime = SkinGlintTime;
+	// bestclient
+
 	// draw gun
 	if(Player.m_Weapon >= 0)
 	{
 		if(!(RenderInfo.m_TeeRenderFlags & TEE_NO_WEAPON))
 		{
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
+			ColorRGBA WeaponColor(1.0f, 1.0f, 1.0f, Alpha); // bestclient
 
 			// TClient
 			const bool DontOthers = !g_Config.m_TcRainbowOthers && !Local;
 			if(!pRecording && g_Config.m_TcRainbowWeapon && !DontOthers)
-				Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
+				WeaponColor = GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha); // bestclient
 
 			if(g_Config.m_TcRenderWeaponsAsGun && (Player.m_Weapon == WEAPON_SHOTGUN || Player.m_Weapon == WEAPON_GRENADE || Player.m_Weapon == WEAPON_LASER))
 			{
 				if(g_Config.m_TcRenderWeaponsAsGun == 1)
 				{
 					if(Player.m_Weapon == WEAPON_SHOTGUN)
-						Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClLaserShotgunInnerColor).WithAlpha(Alpha)));
+						WeaponColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClLaserShotgunInnerColor).WithAlpha(Alpha)); // bestclient
 					if(Player.m_Weapon == WEAPON_GRENADE)
-						Graphics()->SetColor(ColorRGBA(0.866666f, 0.372549f, 0.372549f).WithAlpha(Alpha));
+						WeaponColor = ColorRGBA(0.866666f, 0.372549f, 0.372549f).WithAlpha(Alpha); // bestclient
 					if(Player.m_Weapon == WEAPON_LASER)
-						Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClLaserRifleInnerColor).WithAlpha(Alpha)));
+						WeaponColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClLaserRifleInnerColor).WithAlpha(Alpha)); // bestclient
 				}
 				Player.m_Weapon = WEAPON_GUN;
 			}
 
+			Graphics()->SetColor(WeaponColor); // bestclient
+
 			// normal weapons
 			int CurrentWeapon = std::clamp(Player.m_Weapon, 0, NUM_WEAPONS - 1);
-			Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeapons[CurrentWeapon]);
+			Graphics()->TextureSet(g_Config.m_BcSharedGunpacks ? GameClient()->m_BestClient.HeldWeaponTexture(ClientId, CurrentWeapon, RenderGhost) : GameClient()->m_GameSkin.m_aSpriteWeapons[CurrentWeapon]); // bestclient
 			int QuadOffset = CurrentWeapon * 2 + (Direction.x < 0.0f ? 1 : 0);
 
 			float Recoil = 0.0f;
@@ -925,6 +930,19 @@ void CPlayers::RenderPlayer(
 			bool IsSit = Inactive && !InAir && Stationary;
 			// bestclient
 			const float WeaponScale = RenderInfo.m_Size / 64.0f;
+			float WeaponAngle = 0.0f;
+			const auto DrawWeapon = [&]() {
+				Graphics()->QuadsSetRotation(WeaponAngle);
+				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, WeaponScale, WeaponScale);
+				if(!RenderGhost && BestClientShouldEnchant(GameClient(), ClientId, true))
+				{
+					const auto &Weapon = g_pData->m_Weapons.m_aId[CurrentWeapon];
+					vec2 Size;
+					Graphics()->GetSpriteScale(Weapon.m_pSpriteBody, Size.x, Size.y);
+					BestClientDrawGlint(Graphics(), WeaponPosition, Size * (Weapon.m_VisualSize * WeaponScale), WeaponAngle, Client()->LocalTime(), Alpha, Direction.x < 0 ? IGraphics::SPRITE_FLAG_FLIP_Y : 0, nullptr, true);
+					Graphics()->SetColor(WeaponColor);
+				}
+			};
 			// bestclient
 
 			if(Player.m_Weapon == WEAPON_HAMMER)
@@ -948,14 +966,14 @@ void CPlayers::RenderPlayer(
 					if(!Inactive || LastAttackTime * HammerAnimationTimeScale < 1.0f)
 					{
 						if(Direction.x < 0.0f)
-							Graphics()->QuadsSetRotation(-pi / 2.0f - State.GetAttach()->m_Angle * pi * 2.0f);
+							WeaponAngle = -pi / 2.0f - State.GetAttach()->m_Angle * pi * 2.0f; // bestclient
 						else
-							Graphics()->QuadsSetRotation(-pi / 2.0f + State.GetAttach()->m_Angle * pi * 2.0f);
+							WeaponAngle = -pi / 2.0f + State.GetAttach()->m_Angle * pi * 2.0f; // bestclient
 					}
 					else
-						Graphics()->QuadsSetRotation(Direction.x < 0.0f ? 100.0f : 500.0f);
+						WeaponAngle = Direction.x < 0.0f ? 100.0f : 500.0f; // bestclient
 
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, WeaponScale, WeaponScale); // bestclient
+					DrawWeapon(); // bestclient
 					break;
 				}
 				case 1:
@@ -976,8 +994,8 @@ void CPlayers::RenderPlayer(
 					if(Direction.x < 0.0f)
 						QuadsRotation += pi;
 
-					Graphics()->QuadsSetRotation(QuadsRotation);
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, WeaponScale, WeaponScale); // bestclient
+					WeaponAngle = QuadsRotation; // bestclient
+					DrawWeapon(); // bestclient
 					break;
 				}
 				case 2:
@@ -993,8 +1011,8 @@ void CPlayers::RenderPlayer(
 						WeaponPosition.y += 3.0f * WeaponScale;
 					// bestclient
 
-					Graphics()->QuadsSetRotation(Angle + 2 * pi);
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, WeaponScale, WeaponScale); // bestclient
+					WeaponAngle = Angle + 2 * pi; // bestclient
+					DrawWeapon(); // bestclient
 					// bestclient
 					RenderHand(&RenderInfo,
 						Position + (Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety)) * WeaponScale,
@@ -1016,18 +1034,18 @@ void CPlayers::RenderPlayer(
 
 				if(Direction.x < 0.0f)
 				{
-					Graphics()->QuadsSetRotation(-pi / 2 - State.GetAttach()->m_Angle * pi * 2.0f);
+					WeaponAngle = -pi / 2 - State.GetAttach()->m_Angle * pi * 2.0f; // bestclient
 					WeaponPosition.x -= g_pData->m_Weapons.m_aId[CurrentWeapon].m_Offsetx * WeaponScale; // bestclient
 					if(!pRecording)
 						GameClient()->m_Effects.PowerupShine(WeaponPosition + vec2(32.0f, 0.0f) * WeaponScale, vec2(32.0f, 12.0f) * WeaponScale, Alpha); // bestclient
 				}
 				else
 				{
-					Graphics()->QuadsSetRotation(-pi / 2 + State.GetAttach()->m_Angle * pi * 2.0f);
+					WeaponAngle = -pi / 2 + State.GetAttach()->m_Angle * pi * 2.0f; // bestclient
 					if(!pRecording)
 						GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f) * WeaponScale, vec2(32.0f, 12.0f) * WeaponScale, Alpha); // bestclient
 				}
-				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, WeaponScale, WeaponScale); // bestclient
+				DrawWeapon(); // bestclient
 
 				// HADOKEN
 				if(AttackTime <= 1.0f / 6.0f && g_pData->m_Weapons.m_aId[CurrentWeapon].m_NumSpriteMuzzles)
@@ -1048,7 +1066,7 @@ void CPlayers::RenderPlayer(
 						if(PredictLocalWeapons || ClientId < 0)
 							HadokenDirection = vec2(pPlayerChar->m_X, pPlayerChar->m_Y) - vec2(pPrevChar->m_X, pPrevChar->m_Y);
 						else
-							HadokenDirection = vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y) - vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y);
+							HadokenDirection = vec2(GameClient()->ViewCharacter(ClientId).m_Cur.m_X, GameClient()->ViewCharacter(ClientId).m_Cur.m_Y) - vec2(GameClient()->ViewCharacter(ClientId).m_Prev.m_X, GameClient()->ViewCharacter(ClientId).m_Prev.m_Y); // bestclient
 						float HadokenAngle = 0.0f;
 						if(absolute(HadokenDirection.x) > 0.0001f || absolute(HadokenDirection.y) > 0.0001f)
 						{
@@ -1084,8 +1102,8 @@ void CPlayers::RenderPlayer(
 				if(Player.m_Weapon == WEAPON_GUN && g_Config.m_ClOldGunPosition)
 					WeaponPosition.y -= 8.0f * WeaponScale;
 				// bestclient
-				Graphics()->QuadsSetRotation(State.GetAttach()->m_Angle * pi * 2.0f + Angle);
-				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, WeaponScale, WeaponScale); // bestclient
+				WeaponAngle = State.GetAttach()->m_Angle * pi * 2.0f + Angle; // bestclient
+				DrawWeapon(); // bestclient
 			}
 
 			if(Player.m_Weapon == WEAPON_GUN || Player.m_Weapon == WEAPON_SHOTGUN)
@@ -1143,18 +1161,9 @@ void CPlayers::RenderPlayer(
 	}
 
 	// bestclient
-	if(ClientId >= 0 && GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
-	{
-		const CGameClient::CClientData &CD = GameClient()->m_aClients[ClientId];
-		if(CD.m_Predicted.m_DeepFrozen)
-			Player.m_Emote = EMOTE_PAIN;
-		else if(CD.m_Predicted.m_FreezeEnd != 0 || CD.m_Predicted.m_LiveFrozen)
-			Player.m_Emote = EMOTE_BLINK;
-		else if(GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-			Player.m_Emote = GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Emote;
-	}
 	const bool IsPracticeParticipant = ClientId >= 0 && GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
 	// bestclient
+	RenderInfo.m_EnchantmentTime = -1.0f; // bestclient
 	// render the "shadow" tee
 	if(!pRecording && !IsPracticeParticipant && !RenderGhost && (g_Config.m_ClUnpredictedShadow == 3 || (Local && g_Config.m_ClUnpredictedShadow == 1) || (!Local && g_Config.m_ClUnpredictedShadow == 2)))
 	{
@@ -1168,6 +1177,9 @@ void CPlayers::RenderPlayer(
 		RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, g_Config.m_ClUnpredictedShadowAlpha / 100.f, Local, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // bestclient
 	}
 
+	RenderInfo.m_EnchantmentTime = SkinGlintTime; // bestclient
+	if(ClientId >= 0 && ClientId == GameClient()->m_aLocalIds[0] && !RenderGhost && Client()->State() == IClient::STATE_ONLINE) // bestclient
+		GameClient()->m_BestClient.AnimatedSkin().Attach(RenderInfo); // bestclient
 	RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, Position, Alpha, Local, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // bestclient
 	if(pRecording)
 		return;
@@ -1206,7 +1218,7 @@ void CPlayers::RenderPlayer(
 		return;
 
 	int QuadOffsetToEmoticon = NUM_WEAPONS * 2 + 2 + 2;
-	if((Player.m_PlayerFlags & PLAYERFLAG_CHATTING) && !GameClient()->m_aClients[ClientId].m_Afk)
+	if((Player.m_PlayerFlags & PLAYERFLAG_CHATTING) && (IsPracticeParticipant || !GameClient()->m_aClients[ClientId].m_Afk)) // bestclient
 	{
 		int CurEmoticon = (SPRITE_DOTDOT - SPRITE_OOP);
 		Graphics()->TextureSet(GameClient()->m_EmoticonsSkin.m_aSpriteEmoticons[CurEmoticon]);
@@ -1231,7 +1243,7 @@ void CPlayers::RenderPlayer(
 		Graphics()->QuadsSetRotation(0);
 	}
 
-	if(g_Config.m_ClShowEmotes && !GameClient()->m_aClients[ClientId].m_EmoticonIgnore && GameClient()->m_aClients[ClientId].m_EmoticonStartTick != -1)
+	if(!IsPracticeParticipant && g_Config.m_ClShowEmotes && !GameClient()->m_aClients[ClientId].m_EmoticonIgnore && GameClient()->m_aClients[ClientId].m_EmoticonStartTick != -1) // bestclient
 	{
 		float SinceStart = (Client()->GameTick(g_Config.m_ClDummy) - GameClient()->m_aClients[ClientId].m_EmoticonStartTick) + (Client()->IntraGameTickSincePrev(g_Config.m_ClDummy) - GameClient()->m_aClients[ClientId].m_EmoticonStartFraction);
 		float FromEnd = (2 * Client()->GameTickSpeed()) - SinceStart;
@@ -1251,7 +1263,7 @@ void CPlayers::RenderPlayer(
 			if(SinceStart < Client()->GameTickSpeed() / 5)
 				Wiggle = SinceStart / (Client()->GameTickSpeed() / 5.0f);
 
-			float WiggleAngle = std::sin(5 * Wiggle);
+			float WiggleAngle = std::sin(2 * pi * Wiggle);
 
 			Graphics()->QuadsSetRotation(pi / 6 * WiggleAngle);
 
@@ -1270,11 +1282,8 @@ void CPlayers::RenderPlayer(
 inline bool CPlayers::IsPlayerInfoAvailable(int ClientId) const
 {
 	// bestclient
-	if(GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) &&
-		GameClient()->m_Snap.m_apPlayerInfos[ClientId] != nullptr)
-	{
-		return true;
-	}
+	if(GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
+		return !GameClient()->m_FastPractice.IsSpecCharacter(ClientId) && GameClient()->m_Snap.m_apPlayerInfos[ClientId] != nullptr;
 	// bestclient
 	return GameClient()->m_Snap.m_aCharacters[ClientId].m_Active &&
 	       GameClient()->m_Snap.m_apPrevPlayerInfos[ClientId] != nullptr &&
@@ -1294,7 +1303,7 @@ void CPlayers::OnRender()
 		if(!IsPlayerInfoAvailable(i))
 			continue;
 
-		aRenderInfo[i] = GameClient()->m_aClients[i].m_RenderInfo;
+		aRenderInfo[i] = GameClient()->m_BestClient.TeeRenderInfoForClient(i); // bestclient
 		aRenderInfo[i].m_TeeRenderFlags = 0;
 
 		bool Frozen = false;
@@ -1379,7 +1388,7 @@ void CPlayers::OnRender()
 	}
 
 	// get screen edges to avoid rendering offscreen
-	CScreenRect ScreenRect = Graphics()->GetScreen();
+	CScreenRect ScreenRect = Graphics()->GetScreenBounds(); // bestclient
 	// expand the edges to prevent popping in/out onscreen
 	//
 	// it is assumed that the tee, all its weapons, and emotes fit into a 200x200 box centered on the tee
@@ -1406,28 +1415,29 @@ void CPlayers::OnRender()
 	// render spectating players
 	for(const auto &Client : GameClient()->m_aClients)
 	{
-		if(!Client.m_SpecCharPresent)
-		{
-			continue;
-		}
-
+		// bestclient
 		const int ClientId = Client.ClientId();
+		const bool Practice = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
+		if(Practice ? !GameClient()->m_FastPractice.IsSpecCharacter(ClientId) : !Client.m_SpecCharPresent)
+			continue;
+		const vec2 SpecPos = Practice ? Client.m_RenderPos : Client.m_SpecChar;
+		// bestclient
 		float Alpha = (GameClient()->IsOtherTeam(ClientId) || ClientId < 0) ? g_Config.m_ClShowOthersAlpha / 100.f : 1.f;
 		if(ClientId == -2) // ghost
 		{
 			Alpha = g_Config.m_ClRaceGhostAlpha / 100.f;
 		}
 		// bestclient
-		if(ClientId >= 0 && GameClient()->m_FastPractice.Enabled() && !GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
+		if(ClientId >= 0 && GameClient()->m_FastPractice.Enabled() && !GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId)) // bestclient
 			Alpha = std::min(Alpha, 0.5f);
 		// bestclient
-		if(!ScreenRect.Inside(Client.m_SpecChar))
+		if(!ScreenRect.Inside(SpecPos)) // bestclient
 			continue;
-		RenderTools()->RenderTee(CAnimState::GetIdle(), &SpectatorTeeRenderInfo()->TeeRenderInfo(), EMOTE_BLINK, vec2(1, 0), Client.m_SpecChar, Alpha);
+		RenderTools()->RenderTee(CAnimState::GetIdle(), &SpectatorTeeRenderInfo()->TeeRenderInfo(), EMOTE_BLINK, vec2(1, 0), SpecPos, Alpha); // bestclient
 	}
 
 	// render everyone else's tee, then either our own or the tee we are spectating.
-	const int RenderLastId = (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW && GameClient()->m_Snap.m_SpecInfo.m_Active) ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : LocalClientId;
+	const int RenderLastId = (GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW && GameClient()->ViewSpecInfo().m_Active) ? GameClient()->ViewSpecInfo().m_SpectatorId : LocalClientId; // bestclient
 
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 	{
@@ -1441,7 +1451,7 @@ void CPlayers::OnRender()
 		const bool Frozen = GameClient()->m_aClients[ClientId].m_FreezeEnd > 0;
 		const bool HideGhost = (g_Config.m_TcHideFrozenGhosts && Frozen && !g_Config.m_TcSwapGhosts) ||
 				       (g_Config.m_TcUnpredOthersInFreeze && Client()->m_IsLocalFrozen);
-		if(g_Config.m_TcShowOthersGhosts && !HideGhost && !GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		if(!GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) && g_Config.m_TcShowOthersGhosts && !HideGhost && !GameClient()->ViewSpecInfo().m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK) // bestclient
 		{
 			RenderPlayer(ScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &GameClient()->m_aClients[ClientId].m_RenderCur, &aRenderInfo[ClientId], ClientId, 0.0f, true);
 		}

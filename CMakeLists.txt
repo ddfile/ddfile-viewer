@@ -528,7 +528,7 @@ function(set_glob VAR GLOBBING EXTS DIRECTORY) # ...
 endfunction()
 
 function(set_src VAR GLOBBING DIRECTORY) # ...
-  set_glob(${VAR} ${GLOBBING} "c;cpp;h" ${DIRECTORY} ${ARGN})
+  set_glob(${VAR} ${GLOBBING} "c;cpp;h;inl" ${DIRECTORY} ${ARGN})
   set(${VAR} ${${VAR}} PARENT_SCOPE)
   set(CHECKSUM_SRC ${CHECKSUM_SRC} ${${VAR}} PARENT_SCOPE)
 endfunction()
@@ -652,6 +652,7 @@ endif()
 if(CLIENT AND VIDEORECORDER)
   set(FFMPEG_FOUND FALSE)
   set(FFMPEG_BUNDLED FALSE)
+  set(FFMPEG_CUSTOM_STATIC FALSE)
   set(FFMPEG_COPY_FILES)
   set(FFMPEG_LIBRARIES "")
   set(FFMPEG_INCLUDE_DIRS "")
@@ -692,6 +693,8 @@ if(CLIENT AND VIDEORECORDER)
             "${FFMPEG_CUSTOM_ROOT}/bin/avutil-59.dll"
             "${FFMPEG_CUSTOM_ROOT}/bin/swresample-5.dll"
             "${FFMPEG_CUSTOM_ROOT}/bin/swscale-8.dll")
+        else()
+          set(FFMPEG_CUSTOM_STATIC TRUE)
         endif()
         break()
       endif()
@@ -939,13 +942,14 @@ endif()
 if(TARGET_OS STREQUAL "windows")
   set(PLATFORM_CLIENT)
   set(PLATFORM_CLIENT_LIBS opengl32.lib winmm.lib imm32.lib)
-  list(APPEND PLATFORM_CLIENT_LIBS mmdevapi.lib) # bestclient
+  list(APPEND PLATFORM_CLIENT_LIBS mmdevapi.lib comdlg32.lib) # bestclient
   set(PLATFORM_LIBS)
   list(APPEND PLATFORM_LIBS shlwapi.lib) # PathIsRelativeW
   list(APPEND PLATFORM_LIBS version.lib) # GetFileVersionInfoSizeW
   list(APPEND PLATFORM_LIBS ws2_32.lib) # Windows sockets
   list(APPEND PLATFORM_LIBS advapi32.lib) # Reg* and Crypt* functions
   list(APPEND PLATFORM_LIBS bcrypt.lib userenv.lib) # for Rust (https://github.com/rust-lang/rust/issues/91974)
+  list(APPEND PLATFORM_LIBS synchronization.lib) # for Rust
   list(APPEND PLATFORM_LIBS ole32.lib) # CoInitialize(Ex)
   list(APPEND PLATFORM_LIBS runtimeobject.lib) # RoGetActivationFactory / WinRT music player
   list(APPEND PLATFORM_LIBS shell32.lib)
@@ -1080,12 +1084,19 @@ if(NOT(GTEST_FOUND) AND DOWNLOAD_GTEST)
       # Prevent overriding the parent project's compiler/linker settings on Windows
       set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 
-      # Add googletest directly to our build. This defines the gtest target.
+      # Older GoogleTest uses directory-wide includes. Keep the diagnostic fatal in our own code.
+      if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+        cmake_diagnostic(PUSH)
+        cmake_diagnostic(DEMOTE CMD_NON_TARGET_DIRECTIVE WARN)
+      endif()
       add_subdirectory(
         ${PROJECT_BINARY_DIR}/googletest-src
         ${PROJECT_BINARY_DIR}/googletest-build
         EXCLUDE_FROM_ALL
       )
+      if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+        cmake_diagnostic(POP)
+      endif()
 
       foreach(target gtest gmock)
         # Enable additional assertions. See:
@@ -1162,6 +1173,7 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
   Cargo.toml
   build.rs
   config.rs
+  indicator_signature.rs
   lib.rs
   rust_version.rs
   # tidy-alphabetical-end
@@ -1173,6 +1185,8 @@ set_src(RUST_BRIDGE_SHARED GLOB_RECURSE src/rust-bridge
   cpp/console.h
   engine/shared/rust_version.cpp
   engine/shared/rust_version.h
+  generated/engine/shared/indicator_signature.cpp
+  generated/engine/shared/indicator_signature.h
   # tidy-alphabetical-end
 )
 
@@ -1348,6 +1362,21 @@ endif()
 
 set(EXPECTED_DATA
   # tidy-alphabetical-start
+  BestClient/ActayWide-Bold.otf
+  BestClient/bc_dev_icon.png
+  BestClient/bc_fake_icon.png
+  BestClient/bc_icon.png
+  BestClient/bc_light_icon.png
+  BestClient/client_icons/ego.png # bestclient
+  BestClient/client_icons/license.txt # bestclient
+  BestClient/client_icons/rushie.png # bestclient
+  BestClient/gui_logo.png
+  BestClient/keystrokes/mouse.png
+  BestClient/keystrokes/wasd.png
+  BestClient/languages/russian.txt
+  BestClient/languages/simplified_chinese.txt
+  BestClient/seasonal_buttons.png # bestclient
+  BestClient/trollface.png
   announcement.txt
   arrow.png
   assets/entities/comfort/ddnet.png
@@ -1486,14 +1515,6 @@ set(EXPECTED_DATA
   audio/wp_switch-03.wv
   autoexec_server.cfg
   background_noise.png
-  BestClient/bc_dev_icon.png
-  BestClient/bc_fake_icon.png
-  BestClient/bc_icon.png
-  BestClient/bc_light_icon.png
-  BestClient/gui_logo.png
-  BestClient/languages/russian.txt
-  BestClient/languages/simplified_chinese.txt
-  BestClient/trollface.png
   blob.png
   censorlist.txt
   communityicons/none.png
@@ -2510,6 +2531,7 @@ set_src(BASE GLOB_RECURSE src/base
   sphore.h
   str.cpp
   str.h
+  system.h # bestclient
   thread.cpp
   thread.h
   time.cpp
@@ -2568,6 +2590,7 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   # tidy-alphabetical-start
   assertion_logger.cpp
   assertion_logger.h
+  bestclient_client_marker.h # bestclient
   bestclient_indicator_protocol.cpp
   bestclient_indicator_protocol.h
   compression.cpp
@@ -2899,195 +2922,213 @@ if(CLIENT)
     animstate.cpp
     animstate.h
     assets.cpp
+    bc_menu_badges.h
+    bc_ui_animations.h
     component.cpp
     component.h
     components/background.cpp
     components/background.h
-    components/bestclient/bestclient.cpp
-    components/bestclient/bestclient.h
-    components/bestclient/config_presets.cpp
-    components/bestclient/config_presets.h
-    components/bestclient/profile_assets.cpp
-    components/bestclient/profile_assets.h
-    components/bestclient/profiler.cpp
-    components/bestclient/profiler.h
-    components/bestclient/admin_panel.cpp
-    components/bestclient/admin_panel.h
-    components/bestclient/aspect_ratio.cpp
-    components/bestclient/aspect_ratio.h
-    components/bestclient/gradient.cpp
-    components/bestclient/gradient.h
-    components/bestclient/jelly_tee.cpp
-    components/bestclient/jelly_tee.h
-    components/bestclient/flying_name_plates.cpp
-    components/bestclient/flying_name_plates.h
     components/bestclient/3d_particles.cpp
     components/bestclient/3d_particles.h
-    components/bestclient/fast_actions.cpp
-    components/bestclient/fast_actions.h
-    components/bestclient/optimizer.cpp
-    components/bestclient/optimizer.h
-    components/bestclient/process_priority.cpp
-    components/bestclient/process_priority.h
-    components/bestclient/discord_rpc.cpp
-    components/bestclient/discord_rpc.h
-    components/bestclient/media_decoder.cpp
-    components/bestclient/media_decoder.h
-    components/bestclient/chat_media.cpp
-    components/bestclient/chat_media.h
+    components/bestclient/admin_panel.cpp
+    components/bestclient/admin_panel.h
+    components/bestclient/animated_skin.cpp
+    components/bestclient/animated_skin.h
+    components/bestclient/aspect_ratio.cpp
+    components/bestclient/aspect_ratio.h
+    components/bestclient/asset_catalog.cpp
+    components/bestclient/asset_catalog.h
+    components/bestclient/automargin.cpp
+    components/bestclient/automargin.h # bestclient
+    components/bestclient/bestclient.cpp
+    components/bestclient/bestclient.h
     components/bestclient/better_preview.cpp
     components/bestclient/better_preview.h
-    components/bestclient/scroll_bar.cpp
-    components/bestclient/scroll_bar.h
-    components/bestclient/chat_message_actions.cpp
-    components/bestclient/chat_message_actions.h
-    components/bestclient/chat_scroll.cpp
-    components/bestclient/chat_scroll.h
-    components/bestclient/console_scroll.cpp
-    components/bestclient/console_scroll.h
-    components/bestclient/menu_media_background.cpp
-    components/bestclient/menu_media_background.h
-    components/bestclient/server_map_preview.cpp
-    components/bestclient/server_map_preview.h
-    components/bestclient/menus_assets_editor.cpp
-    components/bestclient/menus_bestclient.cpp
-    components/bestclient/menus_games.cpp
-    components/bestclient/keybind_map.cpp
-    components/bestclient/keybind_map.h
-    components/bestclient/keybind_map_ui.h
-    components/bestclient/motion_blur.h
-    components/bestclient/motion_blur_opengl.h
-    components/bestclient/motion_blur_opengl.inl
-    components/bestclient/motion_blur_vulkan.inl
-    components/bestclient/motion_blur_vulkan_members.inl
-    components/bestclient/motion_blur_vulkan_state.inl
     components/bestclient/browser_utils.cpp
     components/bestclient/browser_utils.h
-    components/bestclient/twitch_chat.cpp
-    components/bestclient/twitch_chat.h
-    components/bestclient/translate.cpp
-    components/bestclient/translate.h
-    components/bestclient/chat_qol.cpp
-    components/bestclient/chat_qol.h
-    components/bestclient/camera_extras.cpp
-    components/bestclient/camera_extras.h
     components/bestclient/camera_demos.cpp
     components/bestclient/camera_demos.h
-    components/bestclient/demo_tee_editor.cpp
-    components/bestclient/demo_tee_editor.h
-    components/bestclient/hud_extras.cpp
-    components/bestclient/hud_extras.h
+    components/bestclient/camera_extras.cpp
+    components/bestclient/camera_extras.h
+    components/bestclient/changelog.cpp
+    components/bestclient/changelog.h
+    components/bestclient/chat_bubbles.cpp
+    components/bestclient/chat_bubbles.h
+    components/bestclient/chat_message_actions.cpp
+    components/bestclient/chat_message_actions.h
+    components/bestclient/chat_qol.cpp
+    components/bestclient/chat_qol.h
+    components/bestclient/chat_scroll.cpp
+    components/bestclient/chat_scroll.h
+    components/bestclient/clientindicator/browser_cache.cpp
+    components/bestclient/clientindicator/browser_cache.h
+    components/bestclient/clientindicator/client_indicator.cpp
+    components/bestclient/clientindicator/client_indicator.h
+    components/bestclient/clientindicator/client_indicator_sync.h
+    components/bestclient/clientindicator/indicator_server_ca.h
+    components/bestclient/clientindicator/presence_cache.cpp
+    components/bestclient/clientindicator/presence_cache.h
+    components/bestclient/clientindicator/protocol.h
+    components/bestclient/clientindicator/version_label.h
+    components/bestclient/cloud_input.cpp
+    components/bestclient/cloud_input.h
+    components/bestclient/config_presets.cpp
+    components/bestclient/config_presets.h
+    components/bestclient/console_scroll.cpp
+    components/bestclient/console_scroll.h
     components/bestclient/corner_indicator.cpp
     components/bestclient/corner_indicator.h
     components/bestclient/cursor_trail.cpp
     components/bestclient/cursor_trail.h
-    components/bestclient/weapon_vfx.cpp
-    components/bestclient/weapon_vfx.h
-    components/bestclient/laser_glow.cpp
-    components/bestclient/rocket_glow.cpp
-    components/bestclient/nuke_vfx.cpp
-    components/bestclient/menus_fx.cpp
+    components/bestclient/demo_tee_editor.cpp
+    components/bestclient/demo_tee_editor.h
+    components/bestclient/discord_rpc.cpp
+    components/bestclient/discord_rpc.h
+    components/bestclient/edgehelper.cpp
+    components/bestclient/edgehelper.h
+    components/bestclient/ego_finished_maps.cpp
+    components/bestclient/ego_finished_maps.h
+    components/bestclient/ego_tiles_prediction.cpp
+    components/bestclient/ego_tiles_prediction.h
+    components/bestclient/fast_actions.cpp
+    components/bestclient/fast_actions.h
+    components/bestclient/fast_practice.cpp
+    components/bestclient/fast_practice.h
+    components/bestclient/finish_prediction.cpp
+    components/bestclient/finish_prediction.h
+    components/bestclient/flying_name_plates.cpp
+    components/bestclient/flying_name_plates.h
     components/bestclient/fx/components.h
-    components/bestclient/fx/own_tee.h
-    components/bestclient/fx/fgf_glow.cpp
-    components/bestclient/fx/fgf_glow.h
     components/bestclient/fx/fgf_actions.cpp
     components/bestclient/fx/fgf_actions.h
+    components/bestclient/fx/fgf_glow.cpp
+    components/bestclient/fx/fgf_glow.h
     components/bestclient/fx/fgf_iceward.cpp
     components/bestclient/fx/fgf_iceward.h
     components/bestclient/fx/fgf_ki.cpp
     components/bestclient/fx/fgf_ki.h
     components/bestclient/fx/fgf_weather.cpp
     components/bestclient/fx/fgf_weather.h
-    components/bestclient/fx/lightning.cpp
-    components/bestclient/fx/lightning.h
-    components/bestclient/fx/hookgrip.cpp
-    components/bestclient/fx/hookgrip.h
-    components/bestclient/fx/hookrope.cpp
-    components/bestclient/fx/hookrope.h
-    components/bestclient/fx/hookwind.cpp
-    components/bestclient/fx/hookwind.h
     components/bestclient/fx/hookblackhole.cpp
     components/bestclient/fx/hookblackhole.h
-    components/bestclient/fx/hookmagic.cpp
-    components/bestclient/fx/hookmagic.h
     components/bestclient/fx/hookfire.cpp
     components/bestclient/fx/hookfire.h
-    components/bestclient/fx/hookrainbow.cpp
-    components/bestclient/fx/hookrainbow.h
+    components/bestclient/fx/hookgrip.cpp
+    components/bestclient/fx/hookgrip.h
     components/bestclient/fx/hooklightning.cpp
     components/bestclient/fx/hooklightning.h
+    components/bestclient/fx/hookmagic.cpp
+    components/bestclient/fx/hookmagic.h
+    components/bestclient/fx/hookrainbow.cpp
+    components/bestclient/fx/hookrainbow.h
+    components/bestclient/fx/hookrope.cpp
+    components/bestclient/fx/hookrope.h
     components/bestclient/fx/hooktentacle.cpp
     components/bestclient/fx/hooktentacle.h
     components/bestclient/fx/hooktroll.cpp
     components/bestclient/fx/hooktroll.h
-    components/bestclient/show_points.cpp
-    components/bestclient/show_points.h
-    components/bestclient/clientindicator/browser_cache.cpp
-    components/bestclient/clientindicator/browser_cache.h
-    components/bestclient/clientindicator/client_indicator.cpp
-    components/bestclient/clientindicator/client_indicator.h
-    components/bestclient/clientindicator/client_indicator_sync.h
-    components/bestclient/clientindicator/presence_cache.cpp
-    components/bestclient/clientindicator/presence_cache.h
-    components/bestclient/clientindicator/protocol.h
-    components/bestclient/voice/protocol.h
-    components/bestclient/voice/voice.cpp
-    components/bestclient/voice/voice.h
-    components/bestclient/spec_pause_radio.cpp
-    components/bestclient/spec_pause_radio.h
-    components/bestclient/chat_bubbles.cpp
-    components/bestclient/chat_bubbles.h
-    components/bestclient/physicball.cpp
-    components/bestclient/physicball.h
-    components/bestclient/ui_animations.cpp
-    components/bestclient/ui_animations.h
-    components/bestclient/ui_theme/style.h
-    components/bestclient/ui_theme/settings_nav.cpp
-    components/bestclient/ui_theme/settings_nav.h
-    components/bestclient/settings_search.cpp
-    components/bestclient/settings_search.h
-    components/bestclient/ui_theme/widgets.cpp
-    components/bestclient/ui_theme/widgets.h
-    components/bestclient/gif_bubbles.cpp
-    components/bestclient/gif_bubbles.h
-    components/bestclient/ego_finished_maps.cpp
-    components/bestclient/ego_finished_maps.h
-    components/bestclient/legit_finished_maps.cpp
-    components/bestclient/legit_finished_maps.h
-    components/bestclient/ego_tiles_prediction.cpp
-    components/bestclient/ego_tiles_prediction.h
-    components/bestclient/edgehelper.cpp
-    components/bestclient/edgehelper.h
-    components/bestclient/fast_practice.cpp
-    components/bestclient/fast_practice.h
-    components/bestclient/finish_prediction.cpp
-    components/bestclient/finish_prediction.h
-    components/bestclient/keystrokes.cpp
-    components/bestclient/keystrokes.h
+    components/bestclient/fx/hookwind.cpp
+    components/bestclient/fx/hookwind.h
+    components/bestclient/fx/lightning.cpp
+    components/bestclient/fx/lightning.h
+    components/bestclient/fx/own_tee.h
+    components/bestclient/gradient.cpp
+    components/bestclient/gradient.h
     components/bestclient/hud_editor.cpp
     components/bestclient/hud_editor.h
+    components/bestclient/hud_extras.cpp
+    components/bestclient/hud_extras.h
+    components/bestclient/hud_modules.cpp # bestclient
+    components/bestclient/hud_modules.h # bestclient
+    components/bestclient/inputs.cpp # bestclient
+    components/bestclient/inputs.h
+    components/bestclient/jelly_tee.cpp
+    components/bestclient/jelly_tee.h
+    components/bestclient/keybind_map.cpp
+    components/bestclient/keybind_map.h
+    components/bestclient/keybind_map_ui.h
+    components/bestclient/keystrokes.cpp
+    components/bestclient/keystrokes.h
+    components/bestclient/laser_glow.cpp
+    components/bestclient/legit_finished_maps.cpp
+    components/bestclient/legit_finished_maps.h
+    components/bestclient/media_decoder.cpp
+    components/bestclient/media_decoder.h
+    components/bestclient/menu_media_background.cpp
+    components/bestclient/menu_media_background.h
+    components/bestclient/menus_assets_editor.cpp
+    components/bestclient/menus_bestclient.cpp
+    components/bestclient/menus_fx.cpp
+    components/bestclient/menus_games.cpp
+    components/bestclient/meow_input.cpp # bestclient
+    components/bestclient/meow_input.h
+    components/bestclient/motion_blur.h
+    components/bestclient/motion_blur_opengl.h
+    components/bestclient/motion_blur_opengl.inl
+    components/bestclient/motion_blur_vulkan.inl
+    components/bestclient/motion_blur_vulkan_members.inl
+    components/bestclient/motion_blur_vulkan_state.inl
     components/bestclient/music_player.cpp
     components/bestclient/music_player.h
     components/bestclient/music_player_lyrics.cpp
     components/bestclient/music_player_lyrics.h
+    components/bestclient/next_input.cpp
+    components/bestclient/next_input.h
+    components/bestclient/nuke_vfx.cpp
+    components/bestclient/optimizer.cpp
+    components/bestclient/optimizer.h
+    components/bestclient/physicball.cpp
+    components/bestclient/physicball.h
+    components/bestclient/process_priority.cpp
+    components/bestclient/process_priority.h
+    components/bestclient/profile_assets.cpp
+    components/bestclient/profile_assets.h
+    components/bestclient/profiler.cpp
+    components/bestclient/profiler.h
     components/bestclient/quick_binds.cpp
     components/bestclient/quick_binds.h
+    components/bestclient/rocket_glow.cpp
     components/bestclient/rollback_demo.cpp
     components/bestclient/rollback_demo.h
+    components/bestclient/scroll_bar.cpp
+    components/bestclient/scroll_bar.h
+    components/bestclient/server_map_preview.cpp
+    components/bestclient/server_map_preview.h
+    components/bestclient/settings_search.cpp
+    components/bestclient/settings_search.h
+    components/bestclient/settings_search_catalog.inl
+    components/bestclient/shared_gunpacks.cpp
+    components/bestclient/shared_gunpacks.h
+    components/bestclient/show_points.cpp
+    components/bestclient/show_points.h
     components/bestclient/snap_tap.cpp
     components/bestclient/snap_tap.h
-    components/bestclient/inputs.cpp # bestclient
-    components/bestclient/inputs.h
-    components/bestclient/cloud_input.cpp
-    components/bestclient/cloud_input.h
-    components/bestclient/automargin.cpp
-    components/bestclient/automargin.h # bestclient
+    components/bestclient/snow_input.cpp
+    components/bestclient/snow_input.h # bestclient
+    components/bestclient/spec_pause_radio.cpp
+    components/bestclient/spec_pause_radio.h
     components/bestclient/subsystem_runtime.h
+    components/bestclient/training/training_catalog.cpp # bestclient
+    components/bestclient/training/training_catalog.h
+    components/bestclient/training/training_client.cpp
+    components/bestclient/training/training_client.h
+    components/bestclient/training/training_editor.h
+    components/bestclient/training/training_file.cpp
+    components/bestclient/training/training_map.cpp
+    components/bestclient/training/training_map.h # bestclient
+    components/bestclient/translate.cpp
+    components/bestclient/translate.h
+    components/bestclient/twitch_chat.cpp
+    components/bestclient/twitch_chat.h
+    components/bestclient/ui_animations.cpp
+    components/bestclient/ui_animations.h
+    components/bestclient/ui_theme/settings_nav.cpp
+    components/bestclient/ui_theme/settings_nav.h
+    components/bestclient/ui_theme/style.h
+    components/bestclient/ui_theme/widgets.cpp
+    components/bestclient/ui_theme/widgets.h
     components/bestclient/updater.cpp
     components/bestclient/updater.h
-    components/bestclient/changelog.cpp
-    components/bestclient/changelog.h
     components/bestclient/version.h
     components/bestclient/visualizer/analyzer.cpp
     components/bestclient/visualizer/analyzer.h
@@ -3101,7 +3142,13 @@ if(CLIENT)
     components/bestclient/visualizer/source_pulse.cpp
     components/bestclient/visualizer/source_wasapi.cpp
     components/bestclient/visualizer/types.h
-    bc_ui_animations.h
+    components/bestclient/voice/protocol.h
+    components/bestclient/voice/voice.cpp
+    components/bestclient/voice/voice.h
+    components/bestclient/vote_map_preview.cpp
+    components/bestclient/vote_map_preview.h
+    components/bestclient/weapon_vfx.cpp
+    components/bestclient/weapon_vfx.h
     components/binds.cpp
     components/binds.h
     components/broadcast.cpp
@@ -3246,8 +3293,6 @@ if(CLIENT)
     components/tclient/trails.h
     components/tclient/warlist.cpp
     components/tclient/warlist.h
-    components/tooltips.cpp
-    components/tooltips.h
     components/touch_controls.cpp
     components/touch_controls.h
     components/voting.cpp
@@ -3295,6 +3340,8 @@ if(CLIENT)
     sixup_translate_snapshot.cpp
     skin.cpp
     skin.h
+    tooltips.cpp
+    tooltips.h
     ui.cpp
     ui.h
     ui_listbox.cpp
@@ -3308,6 +3355,8 @@ if(CLIENT)
   )
   set_src(GAME_EDITOR GLOB_RECURSE src/game/editor
     # tidy-alphabetical-start
+    # bestclient
+    # bestclient
     auto_map.cpp
     auto_map.h
     component.cpp
@@ -3379,6 +3428,9 @@ if(CLIENT)
     mapitems/map_io.cpp
     mapitems/sound.cpp
     mapitems/sound.h
+    multimapping/multimapping_protocol.h
+    multimapping/multimapping_session.cpp
+    multimapping/multimapping_session.h
     popups.cpp
     prompt.cpp
     prompt.h
@@ -3423,6 +3475,10 @@ if(CLIENT)
     src/generated/client_data7.h
     # tidy-alphabetical-end
   )
+  # bestclient
+  set_source_files_properties(src/game/editor/multimapping/multimapping_session.cpp PROPERTIES
+    COMPILE_DEFINITIONS CONF_MULTIMAPPING_LEGACY_NAMES)
+  # bestclient
   set(CLIENT_SRC ${ENGINE_CLIENT} ${PLATFORM_CLIENT} ${GAME_CLIENT} ${GAME_EDITOR} ${GAME_MAP} ${GAME_GENERATED_CLIENT})
 
   set(DEPS_CLIENT ${DEPS} ${GLEW_DEP})
@@ -3567,6 +3623,11 @@ if(CLIENT)
   if(MSVC)
     target_compile_options(game-client PRIVATE /bigobj) # TClient, required for ChaiScript
     target_link_options(game-client PRIVATE /ENTRY:mainCRTStartup)
+    if(VIDEORECORDER AND FFMPEG_CUSTOM_STATIC)
+      # Bundled FFmpeg objects request the release static CRT (/MT). In Debug,
+      # resolve their CRT calls against the client's debug static CRT instead.
+      target_link_options(game-client PRIVATE $<$<CONFIG:Debug>:/NODEFAULTLIB:LIBCMT>)
+    endif()
   endif()
 
   if(WIN32 AND NOT MSVC)
@@ -3707,6 +3768,8 @@ if(SERVER)
   list(REMOVE_ITEM ENGINE_SERVER_WITHOUT_MAIN "${PROJECT_SOURCE_DIR}/src/engine/server/main.cpp")
 
   set_src(GAME_SERVER GLOB_RECURSE src/game/server
+    bestclient/training_server.cpp # bestclient
+    bestclient/training_server.h # bestclient
     # tidy-alphabetical-start
     ddracechat.cpp
     ddracecommands.cpp
@@ -3801,6 +3864,8 @@ if(SERVER)
   )
 
   add_library(game-server-without-main OBJECT
+    src/game/client/components/bestclient/training/training_file.cpp # bestclient
+    src/game/client/components/bestclient/training/training_map.cpp # bestclient
       ${DEPS}
       ${SERVER_SRC}
   )
@@ -4078,6 +4143,7 @@ if((GTEST_FOUND OR DOWNLOAD_GTEST) AND SERVER)
     thread_test.cpp
     time_test.cpp
     timestamp_test.cpp
+    training_map_test.cpp # bestclient
     unix_test.cpp
     uuid_test.cpp
     vmath_test.cpp
@@ -4713,7 +4779,7 @@ source_group_tree(src)
 
 if(ANTIBOT)
   # Allow the antibot library to use functions from the server binary.
-  add_cxx_compiler_flag_if_supported(OUR_FLAGS_LINK -rdynamic)
+  add_linker_flag_if_supported(OUR_FLAGS_LINK -rdynamic)
   set_own_rpath(game-server)
 endif()
 
@@ -4780,6 +4846,10 @@ foreach(target ${TARGETS_LINK})
 endforeach()
 
 if(PRECOMPILE_HEADERS AND NOT CMAKE_VERSION VERSION_LESS 3.16)
+  if(CLIENT AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    # Clang can fail to emit the voice ring buffer template with the shared PCH.
+    set_source_files_properties(src/game/client/components/bestclient/voice/voice.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  endif()
   foreach(target engine-shared game-client game-server-without-main game-shared testrunner)
     if(TARGET ${target})
       target_precompile_headers(${target} PRIVATE src/pch.h)

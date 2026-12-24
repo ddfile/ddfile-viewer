@@ -4,8 +4,8 @@
 #include <base/str.h>
 #include <base/time.h>
 
-#include <engine/shared/config.h>
 #include <engine/serverbrowser.h>
+#include <engine/shared/config.h>
 
 #include <game/client/gameclient.h>
 
@@ -94,8 +94,18 @@ bool CSnapTap::IsBlockedByCommunity() const
 {
 	auto IsBlockedGameType = [](const char *pGameType) -> bool {
 		return pGameType != nullptr && pGameType[0] != '\0' &&
-			(str_find_nocase(pGameType, "ddracenet") != nullptr ||
-				str_find_nocase(pGameType, "0xf") != nullptr);
+		       (str_find_nocase(pGameType, "ddracenet") != nullptr ||
+			       str_find_nocase(pGameType, "0xf") != nullptr);
+	};
+
+	const auto State = Client()->State();
+	auto IsFoxNet = [State](const CServerInfo &Info) {
+		if(State == IClient::STATE_OFFLINE || State == IClient::STATE_DEMOPLAYBACK)
+			return false;
+		return str_comp_nocase(Info.m_aCommunityId, "foxnet") == 0 ||
+		       (str_endswith_nocase(Info.m_aName, " [foxnet.tw]") != nullptr &&
+			       (str_comp_nocase(Info.m_aGameType, "FoxNet Gores") == 0 ||
+				       str_comp_nocase(Info.m_aGameType, "FoxNetwork") == 0));
 	};
 
 	const char *pCommunityId = nullptr;
@@ -116,11 +126,12 @@ bool CSnapTap::IsBlockedByCommunity() const
 	if(pCommunityId != nullptr && str_comp_nocase(pCommunityId, IServerBrowser::COMMUNITY_DDNET) == 0)
 		return true;
 
-	if(IsBlockedGameType(ServerInfo.m_aGameType))
+	if(IsBlockedGameType(ServerInfo.m_aGameType) || IsFoxNet(ServerInfo))
 		return true;
-	if(GameClient()->m_ConnectServerInfo.has_value() && IsBlockedGameType(GameClient()->m_ConnectServerInfo->m_aGameType))
+	if(GameClient()->m_ConnectServerInfo.has_value() &&
+		(IsBlockedGameType(GameClient()->m_ConnectServerInfo->m_aGameType) || IsFoxNet(*GameClient()->m_ConnectServerInfo)))
 		return true;
-	if(pEntry && IsBlockedGameType(pEntry->m_Info.m_aGameType))
+	if(pEntry && (IsBlockedGameType(pEntry->m_Info.m_aGameType) || IsFoxNet(pEntry->m_Info)))
 		return true;
 	if(IsBlockedGameType(GameClient()->m_GameInfo.m_aGameType))
 		return true;

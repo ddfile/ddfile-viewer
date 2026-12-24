@@ -376,7 +376,6 @@ void CMenus::RenderSettingsTClient(CUIRect MainView)
 	if(FirstVisibleTab == -1)
 	{
 		s_CurTClientSettingsTab = TCLIENT_TAB_INFO;
-		FirstVisibleTab = TCLIENT_TAB_INFO;
 		VisibleCount = 1;
 		aVisibleValues[0] = TCLIENT_TAB_INFO;
 	}
@@ -1590,8 +1589,8 @@ void CMenus::RenderSettingsTClientWarList(CUIRect MainView)
 			{
 				EntryRect.VSplitRight(20.0f, &EntryRect, &ToolTip);
 				RenderFontIcon(ToolTip, FontIcon::COMMENT, 18.0f, TEXTALIGN_MC);
-				GameClient()->m_Tooltips.DoToolTip(&s_vItemIds[i], &ToolTip, pEntry->m_aReason);
-				GameClient()->m_Tooltips.SetFadeTime(&s_vItemIds[i], 0.0f);
+				Ui()->DoToolTip(&s_vItemIds[i], &ToolTip, pEntry->m_aReason);
+				Ui()->SetTooltipFadeTime(&s_vItemIds[i], 0.0f);
 			}
 
 			EntryRect.HMargin(MarginExtraSmall, &EntryRect);
@@ -1912,7 +1911,7 @@ void CMenus::RenderSettingsTClientWarList(CUIRect MainView)
 		}
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 
-		CTeeRenderInfo TeeInfo = Client.m_RenderInfo;
+		CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(i); // bestclient
 		TeeInfo.m_Size = 25.0f;
 		RenderTeeCute(CAnimState::GetIdle(), &TeeInfo, 0, vec2(1.0f, 0.0f), TeeRect.Center() + vec2(-1.0f, 2.5f), true);
 	}
