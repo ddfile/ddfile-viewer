@@ -4,11 +4,15 @@
 
 # DDFile Viewer
 
-Stuck on a part of a map? Open **Esc → Viewer** to see how someone else got through it while you stay connected to the server. When Viewer finds a match, playback starts near your tee or camera.
+Stuck on a part? Press **Esc → ▶ Viewer** to see how another player got through it. Viewer looks for your tee or camera position in the replay and starts near that spot when it finds a match. Close the replay and you’re right back on the server.
 
-On a 0.6 server, you can also open a local recording from **Esc → Demos** without disconnecting.
+**[Download a preview build](https://github.com/ddfile/ddfile-viewer/releases)** · [Watch the 90-second demo on YouTube](https://youtu.be/OMgcEsTiVJQ)
 
-[Download a preview build](https://github.com/ddfile/ddfile-viewer/releases)
+[![Watch Viewer in action on YouTube](docs/assets/viewer.jpg)](https://youtu.be/OMgcEsTiVJQ)
+
+[Team replay](https://youtu.be/OMgcEsTiVJQ?t=0) · [6-hour run on Springlobe 4](https://youtu.be/OMgcEsTiVJQ?t=20) · [Compare runs](https://youtu.be/OMgcEsTiVJQ?t=39) · [KoG Free-View](https://youtu.be/OMgcEsTiVJQ?t=64) · [DDROCK](https://youtu.be/OMgcEsTiVJQ?t=77)
+
+We built Viewer as a feature for existing DDNet clients. The builds below are unofficial previews. Our [proposal for the official DDNet client](https://github.com/ddnet/ddnet/pull/13202) is still a draft.
 
 ## Install
 
@@ -18,6 +22,12 @@ On a 0.6 server, you can also open a local recording from **Esc → Demos** with
 | Android ARM64 | DDNet APK |
 
 On Windows, extract the ZIP into a fresh folder and run `DDNet.exe`. Get new preview builds from Releases. On Android, install the DDNet APK.
+
+## Using Viewer
+
+- **Compare runs.** Left-click the replay name for the next run or right-click for the previous one. Viewer looks for the same spot in each run, even when the timestamps differ.
+- **Look ahead.** In Free-View, move the camera to the part you want to see, then open Viewer.
+- **Use local demos only.** Turn off both archives under **Settings → DDNet → Demo**. On a 0.6 server you can also open a local recording from **Esc → Demos** without disconnecting.
 
 ## Replay sources
 
