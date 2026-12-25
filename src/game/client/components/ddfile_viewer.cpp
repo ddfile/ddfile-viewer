@@ -69,6 +69,8 @@ constexpr const char *VIEWER_DEVICE = "ddfile-viewer/access";
 constexpr int64_t MAX_DEMO_BYTES = 64 * 1024 * 1024;
 constexpr int64_t MAX_OFFICIAL_DEMO_BYTES = 128 * 1024 * 1024;
 constexpr float MAX_POSITION_DISTANCE = 3.0f * 32.0f;
+constexpr int SWITCH_MATCH_STEPS = 8;
+constexpr float SWITCH_MATCH_DISTANCE = SWITCH_MATCH_STEPS * 32.0f;
 // Stay within the exact float range used by world rendering and collision.
 constexpr int MAX_SCENE_COORDINATE = 1 << 23;
 
@@ -706,6 +708,7 @@ const char *CDDFileViewer::Open()
 				    nullptr;
 	}
 	m_ViewerPosition.reset();
+	m_ViewerTeammatePosition.reset();
 	if(pPosition)
 	{
 		const vec2 Position(pPosition->m_X, pPosition->m_Y);
@@ -1052,6 +1055,16 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 
 	m_SeekAnchor = Anchor;
 	m_SeekRegion.Build(From, To, Anchor->m_Position);
+	m_SeekTeammateRegion.reset();
+	if(m_ArchiveBehindPicker && m_ViewerTeammatePosition)
+	{
+		const auto &ReplayCollision = m_pNativeScene ? *m_pNativeScene->Collision() :
+					      m_pReplayMap   ? m_pReplayMap->m_Collision :
+							       *GameClient()->Collision();
+		const vec2 Position = m_ViewerTeammatePosition->m_Position;
+		if(&ReplayCollision == &To || SameReplaySection(ReplayCollision, To, Position))
+			m_SeekTeammateRegion.emplace().Build(ReplayCollision, To, Position);
+	}
 	m_pSeekCollision = &To;
 	m_pPendingPlayer = std::move(pPlayer);
 	m_pPendingReplayMap = std::move(pReplayMap);
@@ -1061,6 +1074,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	m_aSeekPlayers.fill({});
 	m_BestPositionSteps = CSeekRegion::MAX_STEPS + 1;
 	m_BestPositionDistance = std::numeric_limits<float>::infinity();
+	m_BestPositionUsesTeammateAnchor = false;
 	m_PositionSamples = 0;
 	m_SeekRace = m_Archive.m_Index >= 0 && m_Archive.m_Runs[m_Archive.m_Index].m_SingleFinisher ?
 			     ESeekRace::BEFORE_START :
@@ -1194,6 +1208,7 @@ void CDDFileViewer::ClearPendingReplay()
 	m_PendingReplayTuning.reset();
 	m_PendingReplayTeams.reset();
 	m_SeekAnchor.reset();
+	m_SeekTeammateRegion.reset();
 	m_pSeekCollision = nullptr;
 	ReleaseReplayMap(m_pPendingReplayMap);
 }
@@ -2172,6 +2187,7 @@ void CDDFileViewer::Close()
 	m_OfficialDownload = false;
 	m_pArchiveError = nullptr;
 	m_ViewerPosition.reset();
+	m_ViewerTeammatePosition.reset();
 	Ui()->ClosePopupMenus();
 	Ui()->SetHotItem(nullptr);
 	Ui()->SetActiveItem(nullptr);
@@ -2966,7 +2982,7 @@ void CDDFileViewer::ReadSeekSnapshot(const CSnapshot &Snapshot, int Tick)
 	int Id = pRun ? pRun->m_Camera : -1;
 	// A reachable match for the primary player takes precedence. Once found,
 	// only the primary can improve the result.
-	const bool SeekTeammates = Id >= 0 && m_BestPositionPlayer != Id && pRun->m_Teammates.any();
+	const bool SeekTeammates = Id >= 0 && (m_BestPositionPlayer != Id || m_BestPositionUsesTeammateAnchor) && pRun->m_Teammates.any();
 	CUnpacker Unpacker;
 	if(Id < 0 && !m_SeekAnyPlayer)
 	{
@@ -3014,22 +3030,31 @@ void CDDFileViewer::ReadSeekSnapshot(const CSnapshot &Snapshot, int Tick)
 		SeekPlayer.m_Checkpoint = CheckpointAt(Collision, Position, SeekPlayer.m_Checkpoint, SeekPlayer.m_PreviousPosition);
 		SeekPlayer.m_PreviousPosition = Position;
 		++m_PositionSamples;
-		const int Steps = m_SeekRegion.Steps(Position);
+		int Steps = m_SeekRegion.Steps(Position);
+		const bool UseTeammateAnchor = Steps < 0;
+		if(UseTeammateAnchor && m_SeekTeammateRegion && (m_BestPositionTick < 0 || m_BestPositionUsesTeammateAnchor))
+			Steps = m_SeekTeammateRegion->Steps(Position);
 		if(Steps < 0)
 			continue;
-		const float Distance = length_squared(Position - m_SeekAnchor->m_Position);
-		const int WantedCheckpoint = m_SeekAnchor->m_Checkpoint;
+		const auto &Anchor = UseTeammateAnchor ? *m_ViewerTeammatePosition : *m_SeekAnchor;
+		const float Distance = length_squared(Position - Anchor.m_Position);
+		if(UseTeammateAnchor && (Steps > SWITCH_MATCH_STEPS || Distance > SWITCH_MATCH_DISTANCE * SWITCH_MATCH_DISTANCE))
+			continue;
+		const int WantedCheckpoint = Anchor.m_Checkpoint;
 		const auto Quality = [Primary = pRun ? pRun->m_Camera : -1, WantedCheckpoint](int Player, int PathLength, float DistanceSquared, int Checkpoint) {
 			const bool Near = PathLength <= 6 && DistanceSquared < MAX_POSITION_DISTANCE * MAX_POSITION_DISTANCE;
 			return std::tuple(Primary >= 0 && Player != Primary, !Near, WantedCheckpoint >= 0 && WantedCheckpoint != Checkpoint, Near ? 0 : PathLength, DistanceSquared);
 		};
-		if(Quality(PlayerId, Steps, Distance, SeekPlayer.m_Checkpoint) < Quality(m_BestPositionPlayer, m_BestPositionSteps, m_BestPositionDistance, m_BestPositionCheckpoint))
+		if(m_BestPositionTick < 0 ||
+			std::tuple(UseTeammateAnchor, Quality(PlayerId, Steps, Distance, SeekPlayer.m_Checkpoint)) <
+				std::tuple(m_BestPositionUsesTeammateAnchor, Quality(m_BestPositionPlayer, m_BestPositionSteps, m_BestPositionDistance, m_BestPositionCheckpoint)))
 		{
 			m_BestPositionDistance = Distance;
 			m_BestPositionSteps = Steps;
 			m_BestPositionTick = Tick;
 			m_BestPositionCheckpoint = SeekPlayer.m_Checkpoint;
 			m_BestPositionPlayer = PlayerId;
+			m_BestPositionUsesTeammateAnchor = UseTeammateAnchor;
 		}
 	}
 	if(m_SeekAnyPlayer || SeekTeammates)
@@ -3053,7 +3078,7 @@ void CDDFileViewer::FindStartPosition()
 		// close enough. A later return through the same spot can be pixel-perfect.
 		const bool ExactOrClose = m_BestPositionDistance == 0.0f ||
 					  (!m_ArchiveBehindPicker && m_BestPositionSteps == 0 && m_BestPositionDistance <= 4.0f);
-		const bool Perfect = ExactOrClose &&
+		const bool Perfect = ExactOrClose && !m_BestPositionUsesTeammateAnchor &&
 				     (!pRun || pRun->m_Camera < 0 || m_BestPositionPlayer == pRun->m_Camera) &&
 				     (m_SeekAnchor->m_Checkpoint < 0 || m_BestPositionCheckpoint == m_SeekAnchor->m_Checkpoint);
 		const bool TimedOut = Clock::now() >= m_PositionDeadline;
@@ -3068,6 +3093,7 @@ void CDDFileViewer::FindStartPosition()
 		if(pRun && (m_SeekAnyPlayer || (pRun->m_Camera >= 0 && m_BestPositionPlayer != pRun->m_Camera)))
 			pRun->m_MatchedCamera = m_BestPositionPlayer;
 		m_SeekAnchor.reset();
+		m_SeekTeammateRegion.reset();
 		m_pSeekCollision = nullptr;
 		if(!Matched && m_Archive.m_Index >= 0 && !m_Archive.m_Runs[m_Archive.m_Index].m_MapMatches &&
 			(m_Archive.m_Source == SOURCE_DDFILE || (m_TryNextSource && IsOpeningLocalArchive())))
@@ -3645,7 +3671,7 @@ void CDDFileViewer::SwitchArchive(bool Backwards)
 	if(m_ArchivePickerOpen || !m_ArchiveOpen || Source < 0)
 		return;
 	m_SkippedArchiveSource = -1;
-	KeepReplayBehindPicker();
+	KeepReplayBehindPicker(true);
 	m_SaveArchiveSource = true;
 	m_ArchivePickerOpen = true;
 	m_NextSource = Source;
@@ -3684,10 +3710,47 @@ void CDDFileViewer::ReturnFromArchive()
 	}
 }
 
-void CDDFileViewer::KeepReplayBehindPicker()
+std::optional<CDDFileViewer::CReplayAnchor> CDDFileViewer::ReplayTeammateAnchor(int Focus, vec2 Position, const CCollision &Collision) const
+{
+	if(!in_range(Focus, MAX_CLIENTS - 1))
+		return std::nullopt;
+	const auto &Run = m_Archive.m_Runs[m_Archive.m_Index];
+	const auto IsFinisher = [&Run](int Id) { return Run.m_Camera == Id || Run.m_Teammates.test(Id); };
+	const bool UseFinishers = Run.m_Teammates.any() && IsFinisher(Focus);
+	const auto Team = [this](int Id) { return m_pNativeScene ? m_pNativeScene->m_Teams.Team(Id) : m_aReplayTeams[Id]; };
+	const int FocusTeam = Team(Focus);
+	const int SuperTeam = m_pNativeScene ? m_pNativeScene->m_Teams.TeamSuper() : ReplaySuperTeam();
+	const bool HasRaceTeam = FocusTeam > TEAM_FLOCK && FocusTeam < SuperTeam;
+	if(!UseFinishers && !HasRaceTeam)
+		return std::nullopt;
+	std::optional<vec2> Best;
+	// Keep the second point in the same part of the map as the focused player.
+	float BestDistance = 4.0f * SWITCH_MATCH_DISTANCE * SWITCH_MATCH_DISTANCE;
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+	{
+		if(Id == Focus || (!(UseFinishers && IsFinisher(Id)) && !(HasRaceTeam && Team(Id) == FocusTeam)))
+			continue;
+		const CNetObj_Character *pCharacter = m_pNativeScene ?
+						     (m_pNativeScene->m_Snap.m_aCharacters[Id].m_Active ? &m_pNativeScene->m_Snap.m_aCharacters[Id].m_Cur : nullptr) :
+						     (m_Current.m_aCharacters[Id] ? &*m_Current.m_aCharacters[Id] : nullptr);
+		if(!pCharacter)
+			continue;
+		const vec2 Other(pCharacter->m_X, pCharacter->m_Y);
+		const float Distance = length_squared(Other - Position);
+		if(Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = Other;
+		}
+	}
+	return Best ? std::optional<CReplayAnchor>(CReplayAnchor{*Best, CheckpointAt(Collision, *Best, -1)}) : std::nullopt;
+}
+
+void CDDFileViewer::KeepReplayBehindPicker(bool CaptureTeammate)
 {
 	if(!m_ArchiveBehindPicker && PlaybackVisible())
 	{
+		m_ViewerTeammatePosition.reset();
 		if(m_pNativeScene)
 		{
 			const auto &Snap = m_pNativeScene->m_Snap;
@@ -3697,6 +3760,8 @@ void CDDFileViewer::KeepReplayBehindPicker()
 			{
 				const auto &Character = Snap.m_aCharacters[Id].m_Cur;
 				Position = vec2(Character.m_X, Character.m_Y);
+				if(CaptureTeammate && m_Archive.m_Index >= 0)
+					m_ViewerTeammatePosition = ReplayTeammateAnchor(Id, Position, *m_pNativeScene->Collision());
 			}
 			m_ViewerPosition = CReplayAnchor{Position, CheckpointAt(*m_pNativeScene->Collision(), Position, -1)};
 			m_NativeWasPaused = DemoPlayer()->BaseInfo()->m_Paused;
@@ -3709,6 +3774,8 @@ void CDDFileViewer::KeepReplayBehindPicker()
 			m_ViewerPosition = Id >= 0 && m_Current.m_aCharacters[Id] ?
 						   std::optional<CReplayAnchor>(CReplayAnchor{CharacterPosition(Id), Checkpoint}) :
 						   std::nullopt;
+			if(CaptureTeammate && m_Archive.m_Index >= 0 && m_ViewerPosition)
+				m_ViewerTeammatePosition = ReplayTeammateAnchor(Id, m_ViewerPosition->m_Position, m_pReplayMap ? m_pReplayMap->m_Collision : *GameClient()->Collision());
 		}
 		m_ArchiveBehindPicker = m_Archive;
 		Ui()->ClosePopupMenus();
