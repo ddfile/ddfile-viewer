@@ -243,6 +243,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	bool m_UsingCachedDemo = false;
 	char m_aCompressedDemo[IO_MAX_PATH_LENGTH] = "";
 	std::optional<CReplayAnchor> m_ViewerPosition;
+	std::optional<CReplayAnchor> m_ViewerTeammatePosition;
 	std::optional<CReplayAnchor> m_SeekAnchor;
 	std::unique_ptr<CDemoPlayer> m_pPendingPlayer;
 	std::unique_ptr<CReplayMap> m_pPendingReplayMap;
@@ -268,6 +269,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	ESeekRace m_SeekRace = ESeekRace::UNTRACKED;
 	std::chrono::steady_clock::time_point m_PositionDeadline;
 	CSeekRegion m_SeekRegion;
+	std::optional<CSeekRegion> m_SeekTeammateRegion;
+	bool m_BestPositionUsesTeammateAnchor = false;
 	int m_BestPositionTick = -1;
 	int m_BestPositionSteps = CSeekRegion::MAX_STEPS + 1;
 	float m_BestPositionDistance = 0.0f;
@@ -334,7 +337,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void AddArchiveAuthorization(IHttpRequest &Request);
 	void RenderArchivePicker(CUIRect Screen);
 	void ReturnFromArchive();
-	void KeepReplayBehindPicker();
+	void KeepReplayBehindPicker(bool CaptureTeammate = false);
+	std::optional<CReplayAnchor> ReplayTeammateAnchor(int Focus, vec2 Position, const CCollision &Collision) const;
 	const CArchiveSelection &DisplayedArchive() const { return m_ArchiveBehindPicker ? *m_ArchiveBehindPicker : m_Archive; }
 	struct CBoardRuns
 	{
