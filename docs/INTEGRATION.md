@@ -4,13 +4,13 @@ Viewer uses the client's demo player to watch a replay of the current map while 
 
 ## Choose a base
 
-Use the branch closest to your client. The table pins the upstream bases and the source revisions of [0.1.38 Preview](https://github.com/ddfile/ddfile-viewer/releases/tag/v0.1.38).
+Use the branch closest to your client. The table pins the upstream bases and the source revisions of [0.1.39 Preview](https://github.com/ddfile/ddfile-viewer/releases/tag/v0.1.39).
 
 | Client | Upstream base | Preview source | Changes |
 | --- | --- | --- | --- |
-| DDNet and Android ARM64 | [20.3](https://github.com/ddnet/ddnet/tree/fbe42487e32f5250f54c95fd28efe6786b89aa01) | [`e299f12a0`](https://github.com/ddfile/ddfile-viewer/tree/e299f12a0ea4cab420eef08174b455966a2e5ddb) | [Diff](https://github.com/ddfile/ddfile-viewer/compare/fbe42487e32f5250f54c95fd28efe6786b89aa01...e299f12a0ea4cab420eef08174b455966a2e5ddb) |
-| TClient | [10.9.0](https://github.com/TaterClient/TClient/tree/6b4118bf0ec86822dea43cc3e97b0645ddd1f625) | [`d05c6d2a7`](https://github.com/ddfile/ddfile-viewer/tree/d05c6d2a71365b8f8be2b39168772f9262e74b48) | [Diff](https://github.com/ddfile/ddfile-viewer/compare/6b4118bf0ec86822dea43cc3e97b0645ddd1f625...d05c6d2a71365b8f8be2b39168772f9262e74b48) |
-| BestClient | [3.2](https://github.com/BestProjectTeam/BestClient/tree/1cf8c01c4f19d88f33c75fca0137017f57f94093) | [`970a41572`](https://github.com/ddfile/ddfile-viewer/tree/970a415726edefca71e0f442dbb36d741cba1c09) | [Diff](https://github.com/ddfile/ddfile-viewer/compare/1cf8c01c4f19d88f33c75fca0137017f57f94093...970a415726edefca71e0f442dbb36d741cba1c09) |
+| DDNet and Android ARM64 | [20.3](https://github.com/ddnet/ddnet/tree/fbe42487e32f5250f54c95fd28efe6786b89aa01) | [`d89d6d251`](https://github.com/ddfile/ddfile-viewer/tree/d89d6d25130498e5145a3107ac62e59d29c2588b) | [Diff](https://github.com/ddfile/ddfile-viewer/compare/fbe42487e32f5250f54c95fd28efe6786b89aa01...d89d6d25130498e5145a3107ac62e59d29c2588b) |
+| TClient | [10.9.0](https://github.com/TaterClient/TClient/tree/6b4118bf0ec86822dea43cc3e97b0645ddd1f625) | [`0951818fc`](https://github.com/ddfile/ddfile-viewer/tree/0951818fc623fb68ffb88013ff8ece75a2eef695) | [Diff](https://github.com/ddfile/ddfile-viewer/compare/6b4118bf0ec86822dea43cc3e97b0645ddd1f625...0951818fc623fb68ffb88013ff8ece75a2eef695) |
+| BestClient | [3.2](https://github.com/BestProjectTeam/BestClient/tree/1cf8c01c4f19d88f33c75fca0137017f57f94093) | [`c7dc22c3e`](https://github.com/ddfile/ddfile-viewer/tree/c7dc22c3e3beed84f9e8acb742c17f5bb234c518) | [Diff](https://github.com/ddfile/ddfile-viewer/compare/1cf8c01c4f19d88f33c75fca0137017f57f94093...c7dc22c3e3beed84f9e8acb742c17f5bb234c518) |
 
 ## Apply the patch
 
@@ -18,13 +18,13 @@ Start in a clean checkout of your client with the upstream version above in its 
 
 ```sh
 base=fbe42487e32f5250f54c95fd28efe6786b89aa01
-preview=e299f12a0ea4cab420eef08174b455966a2e5ddb
+preview=d89d6d25130498e5145a3107ac62e59d29c2588b
 viewer_branch=ddfile/ddnet-preview
 
 git fetch --no-tags https://github.com/ddfile/ddfile-viewer.git "$viewer_branch"
 git switch -c viewer-integration
-git diff --binary --output=../viewer-0.1.38.patch "$base" "$preview" -- CMakeLists.txt src/ scripts/android/
-git apply --3way --index ../viewer-0.1.38.patch
+git diff --binary --output=../viewer-0.1.39.patch "$base" "$preview" -- CMakeLists.txt src/ scripts/android/
+git apply --3way --index ../viewer-0.1.39.patch
 git diff --cached --stat
 ```
 
