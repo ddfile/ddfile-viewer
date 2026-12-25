@@ -1476,7 +1476,7 @@ void CScoreboard::OnRender()
 		RenderPlayerColumns(Scoreboard, NumPlayers, RenderState);
 	}
 
-	CUIRect Spectators = {(Screen.w - ScoreboardSmallWidth) / 2.0f, Scoreboard.y + Scoreboard.h + ScoreboardSpacing, ScoreboardSmallWidth, 100.0f};
+	CUIRect Spectators = {(Screen.w - SCOREBOARD_SMALL_WIDTH) / 2.0f, Scoreboard.y + Scoreboard.h + ScoreboardSpacing, SCOREBOARD_SMALL_WIDTH, 100.0f};
 	if(pGameInfoObj && (pGameInfoObj->m_ScoreLimit || pGameInfoObj->m_TimeLimit || (pGameInfoObj->m_RoundNum && pGameInfoObj->m_RoundCurrent)))
 	{
 		CUIRect Goals;

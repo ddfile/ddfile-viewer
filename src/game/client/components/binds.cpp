@@ -164,13 +164,6 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			const auto &&OnKeyPress = [&](int Mask) {
 				// Have to copy bind because it can unbind itself during ExecuteLineStroked
 				const std::string BindCopy = Source.m_aapKeyBindings[Mask][Event.m_Key];
-				if(g_Config.m_ClSubTickAiming)
-				{
-					if(str_comp("+fire", BindCopy.c_str()) == 0 || str_comp("+hook", BindCopy.c_str()) == 0)
-					{
-						m_MouseOnAction = true;
-					}
-				}
 				Console()->ExecuteLineStroked(true, BindCopy.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
 				m_vActiveBinds.emplace_back(Event.m_Key, Mask);
 			};

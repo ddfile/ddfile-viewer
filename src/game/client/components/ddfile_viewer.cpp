@@ -365,7 +365,7 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		CTimelineMarkers Markers;
 		CMapInfo Embedded;
 		IOHANDLE File;
-		if(!m_Reader.GetDemoInfo(&m_Storage, nullptr, pPath, IStorage::TYPE_SAVE, &Header, &Markers, &Embedded, &File))
+		if(!m_Reader.GetDemoInfo(&m_Storage, pPath, IStorage::TYPE_SAVE, &Header, &Markers, &Embedded, &File))
 			return false;
 		if(Embedded.m_Size != Map.m_Size || Embedded.m_Sha256 != Map.m_Sha256 || Embedded.m_Crc != Map.m_Crc)
 		{
@@ -402,7 +402,7 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		{
 			CDemoHeader Header;
 			CTimelineMarkers Markers;
-			if(!m_Reader.GetDemoInfo(&m_Storage, nullptr, Path.c_str(), IStorage::TYPE_SAVE, &Header, &Markers, &Map) ||
+			if(!m_Reader.GetDemoInfo(&m_Storage, Path.c_str(), IStorage::TYPE_SAVE, &Header, &Markers, &Map) ||
 				str_comp(Header.m_aNetversion, GAME_NETVERSION) != 0 || bytes_be_to_uint(Header.m_aLength) == 0)
 				return;
 		}
@@ -953,7 +953,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	CDemoHeader Header;
 	CTimelineMarkers Markers;
 	CMapInfo Map;
-	if(!pPlayer->GetDemoInfo(Storage(), Console(), pPath, IStorage::TYPE_SAVE, &Header, &Markers, &Map))
+	if(!pPlayer->GetDemoInfo(Storage(), pPath, IStorage::TYPE_SAVE, &Header, &Markers, &Map))
 		return Localize("Could not read the demo.");
 	if(str_comp(Header.m_aNetversion, GAME_NETVERSION) != 0)
 		return Localize("Viewer supports 0.6 demos.");
@@ -1787,7 +1787,7 @@ bool CDDFileViewer::ExportCut(const char *pPath, DEMOFUNC_FILTER pfnFilter, void
 	if(!m_pPlayer)
 		return false;
 	CDemoEditor Editor;
-	Editor.Init(&m_Delta, &m_Delta, Console(), Storage());
+	Editor.Init(&m_Delta, &m_Delta, Storage());
 	return Editor.Slice(m_pPlayer->Filename(), pPath, m_SliceBegin, m_SliceEnd, pfnFilter, pUser);
 }
 

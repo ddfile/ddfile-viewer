@@ -744,7 +744,7 @@ int CSpectator::FindClosestTee(vec2 Position, const std::array<const CNetObj_Cha
 		if(!pCharacter)
 			continue;
 		// Preserve the whole-unit distance and client ID tie break used for spectating.
-		const float Distance = std::floor(distance(Position, GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_aClients[ClientId].m_RenderPos : vec2(pCharacter->m_X, pCharacter->m_Y)));
+		const float Distance = std::floor(distance(Position, vec2(pCharacter->m_X, pCharacter->m_Y)));
 		if(Distance < ClosestDistance)
 		{
 			ClosestId = ClientId;

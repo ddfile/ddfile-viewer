@@ -211,7 +211,9 @@ void CHud::RenderGameTimer(const CNetObj_GameInfo &GameInfo, int Tick, int TickS
 			Time = ((int64_t)Tick - GameInfo.m_RoundStartTick) / TickSpeed;
 		}
 
-		GameClient()->m_FastPractice.ApplyRaceTime(Time); // bestclient
+		int PracticeTime = std::clamp<int64_t>(Time, std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
+		GameClient()->m_FastPractice.ApplyRaceTime(PracticeTime);
+		Time = PracticeTime;
 		str_time((int64_t)Time * 100, ETimeFormat::DAYS, aBuf, sizeof(aBuf));
 		float FontSize = 10.0f;
 		static float s_TextWidthM = TextRender()->TextWidth(FontSize, "00:00", -1, -1.0f);
@@ -684,19 +686,85 @@ void CHud::RenderTeambalanceWarning()
 
 void CHud::RenderCursor()
 {
+	const float Scale = (float)g_Config.m_TcCursorScale / 100.0f;
+	if(Scale <= 0.0f)
+		return;
+
+	// bestclient
 	GameClient()->m_AspectRatio.BeginCursorGameAspect();
+	const auto EndCursorGameAspect = [&]() {
+		GameClient()->m_AspectRatio.EndCursorGameAspect();
+	};
+	// bestclient
+
+	int CurWeapon = 0;
+	int SpectatedCursorId = SPEC_FREEVIEW; // bestclient
+	vec2 TargetPos;
+	float Alpha = 1.0f;
+
 	const vec2 Center = GameClient()->m_Camera.m_Center;
-	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_pLocalCharacter)
+	CScreenRect ScreenRect = Graphics()->MapScreenToWorld(Center.x, Center.y, 100.0f, 100.0f, 100.0f, 0, 0, Graphics()->ScreenAspect(), 1.0f);
+	Graphics()->MapScreen(ScreenRect);
+
+	// bestclient
+	const auto &Practice = GameClient()->m_FastPractice;
+	const int CursorId = Practice.Active() ? Practice.ControlledPracticeId() : GameClient()->m_Snap.m_LocalClientId;
+	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && CursorId >= 0 && (Practice.Active() ? Practice.Playing() : GameClient()->ViewLocalCharacter() != nullptr)) // bestclient
 	{
-		Graphics()->MapScreen(Graphics()->MapScreenToWorld(Center.x, Center.y, 100.0f, 100.0f, 100.0f, 0, 0, Graphics()->ScreenAspect(), 1.0f));
-		const int Weapon = GameClient()->m_aClients[GameClient()->m_Snap.m_LocalClientId].m_Predicted.m_ActiveWeapon;
-		RenderWeaponCursor(std::max(0, Weapon), GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy], 1.0f);
+		CurWeapon = std::max(0, GameClient()->m_aClients[CursorId].m_Predicted.m_ActiveWeapon);
+		// bestclient
+		TargetPos = GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy];
 	}
-	else if((GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW) || Client()->State() == IClient::STATE_DEMOPLAYBACK)
+	else
 	{
-		RenderSpectatorCursor(GameClient()->m_CursorInfo, Center, GameClient()->m_Camera.m_Zoom, true);
+		// Render spec cursor
+		if(!g_Config.m_ClSpecCursor || !GameClient()->m_CursorInfo.IsAvailable())
+		{
+			// bestclient
+			EndCursorGameAspect();
+			// bestclient
+			return;
+		}
+
+		bool RenderSpecCursor = (GameClient()->ViewSpecInfo().m_Active && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) || Client()->State() == IClient::STATE_DEMOPLAYBACK; // bestclient
+
+		if(!RenderSpecCursor)
+		{
+			// bestclient
+			EndCursorGameAspect();
+			// bestclient
+			return;
+		}
+
+		// Calculate factor to keep cursor on screen
+		const vec2 HalfSize = Center - ScreenRect.m_TopLeft;
+		const vec2 ScreenPos = (GameClient()->m_CursorInfo.WorldTarget() - Center) / GameClient()->m_Camera.m_Zoom;
+		const float ClampFactor = std::max({
+			1.0f,
+			absolute(ScreenPos.x / HalfSize.x),
+			absolute(ScreenPos.y / HalfSize.y),
+		});
+
+		CurWeapon = std::max(0, GameClient()->m_CursorInfo.Weapon() % NUM_WEAPONS);
+		SpectatedCursorId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
+		TargetPos = ScreenPos / ClampFactor + Center;
+		if(ClampFactor != 1.0f)
+			Alpha /= 2.0f;
 	}
-	GameClient()->m_AspectRatio.EndCursorGameAspect();
+
+	// bestclient
+	TargetPos = GameClient()->m_BestClient.DynamicCameraCursorPosition(ScreenRect, TargetPos);
+	const auto CursorTexture = SpectatedCursorId == SPEC_FREEVIEW ? GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon] : GameClient()->m_BestClient.SpectatedCursorTexture(SpectatedCursorId, CurWeapon);
+	GameClient()->m_CursorTrail.Render(TargetPos, Scale, Alpha, CursorTexture, m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon]);
+	// bestclient
+
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
+	Graphics()->TextureSet(CursorTexture); // bestclient
+	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], TargetPos.x, TargetPos.y, Scale, Scale);
+
+	// bestclient
+	EndCursorGameAspect();
+	// bestclient
 }
 
 void CHud::RenderSpectatorCursor(const CCursorInfo &Cursor, vec2 Center, float Zoom, bool ShowTrail)
@@ -925,7 +993,8 @@ float CHud::RenderPlayerState(const CNetObj_Character &Player, const CNetObj_DDN
 	if(!g_Config.m_ClShowhudDDRace || !Mode.m_HudDDRace)
 		return 0.0f;
 	const bool HasDisplayInfo = Extended.m_JumpedTotal != -1;
-	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
+	const float Alpha = HudLayout::AlphaFactor(HudLayout::MODULE_PLAYER_STATE);
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 	const int InventoryOffset = ((Mode.m_HudHealthArmor && g_Config.m_ClShowhudHealthAmmo ? 24 : 0) +
 				     (Mode.m_HudAmmo && g_Config.m_ClShowhudHealthAmmo ? 12 : 0));
 	int TotalJumpsToDisplay = 0;
@@ -2322,11 +2391,10 @@ void CHud::OnNewSnapshot()
 	const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(ClientId).m_Prev; // bestclient
 	const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(ClientId).m_Cur;
 	const float IntraTick = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy); // bestclient
-	ivec2 Vel = mix(ivec2(pPrevChar->m_VelX, pPrevChar->m_VelY), ivec2(pCurChar->m_VelX, pCurChar->m_VelY), IntraTick);
 
-	CCharacter *pChar = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_FastPractice.PracticeWorld().GetCharacterById(ClientId) : GameClient()->m_PredictedWorld.GetCharacterById(ClientId); // bestclient
-	if(pChar && pChar->IsGrounded())
-		Vel.y = 0;
+	CCharacter *pChar = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_FastPractice.PracticeWorld().GetCharacterById(ClientId) : GameClient()->m_PredictedWorld.GetCharacterById(ClientId);
+	m_SpeedChange.Update(*pPrevChar, *pCurChar, IntraTick, pChar && pChar->IsGrounded());
+}
 
 void CHud::CSpeedChange::Update(const CNetObj_Character &Previous, const CNetObj_Character &Current, float IntraTick, bool Grounded)
 {

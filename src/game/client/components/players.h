@@ -42,7 +42,7 @@ class CPlayers : public CComponent
 		const CTeeRenderInfo *pRenderInfo,
 		int ClientId,
 		float Intra = 0.f);
-	void DrawHook(const CScreenRect &ScreenRect, const CTeeRenderInfo &RenderInfo, vec2 Position, vec2 HookPos, ColorRGBA ChainColor, ColorRGBA HandColor);
+	void DrawHook(const CScreenRect &ScreenRect, const CTeeRenderInfo &RenderInfo, vec2 Position, vec2 HookPos, ColorRGBA ChainColor, ColorRGBA HandColor, int ClientId = -1);
 	void RenderHookCollLine(
 		const CScreenRect &ScreenRect,
 		const CNetObj_Character *pPrevChar,

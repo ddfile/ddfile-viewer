@@ -447,7 +447,6 @@ void CGameClient::ClearLiveInputForReplay()
 		m_Controls.m_aFastInput[Conn] = m_Controls.m_aInputData[Conn];
 		m_Controls.m_aMousePosOnAction[Conn] = vec2(0.0f, 0.0f);
 	}
-	m_Binds.m_MouseOnAction = false;
 	m_Controls.m_FastInputFireAction = false;
 	m_Controls.m_FastInputHookAction = false;
 	CControls::ResetInputActions(m_DummyInput);

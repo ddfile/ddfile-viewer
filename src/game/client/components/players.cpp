@@ -585,7 +585,7 @@ void CPlayers::RenderHook(
 		RenderHand(&RenderInfo, Position, normalize(HookPos - Position), -pi / 2, vec2(20, 0) * (RenderInfo.m_Size / 64.0f), Alpha);
 		return;
 	}
-	DrawHook(ScreenRect, RenderInfo, Position, HookPos, Color, Rainbow ? Color : ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
+	DrawHook(ScreenRect, RenderInfo, Position, HookPos, Color, Rainbow ? Color : ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), ClientId);
 	GameClient()->m_HookRope.RenderOverlay(ClientId, Position, HookPos, Player.m_HookState, Alpha);
 }
 
@@ -595,7 +595,7 @@ void CPlayers::RenderRecordedHook(const CScreenRect &ScreenRect, const CTeeRende
 	DrawHook(ScreenRect, RenderInfo, Position, HookPos, White, RenderInfo.m_ColorBody);
 }
 
-void CPlayers::DrawHook(const CScreenRect &ScreenRect, const CTeeRenderInfo &RenderInfo, vec2 Pos, vec2 HookPos, ColorRGBA ChainColor, ColorRGBA HandColor)
+void CPlayers::DrawHook(const CScreenRect &ScreenRect, const CTeeRenderInfo &RenderInfo, vec2 Pos, vec2 HookPos, ColorRGBA ChainColor, ColorRGBA HandColor, int ClientId)
 {
 	if((Pos.x < ScreenRect.m_TopLeft.x && HookPos.x < ScreenRect.m_TopLeft.x) ||
 		(Pos.x > ScreenRect.m_BottomRight.x && HookPos.x > ScreenRect.m_BottomRight.x) ||
@@ -606,7 +606,7 @@ void CPlayers::DrawHook(const CScreenRect &ScreenRect, const CTeeRenderInfo &Ren
 	float d = distance(Pos, HookPos);
 	vec2 Dir = normalize(Pos - HookPos);
 
-	const auto HookTextures = GameClient()->m_BestClient.HookTextures(ClientId); // bestclient
+	const auto HookTextures = ClientId >= 0 ? GameClient()->m_BestClient.HookTextures(ClientId) : CSharedGunpacks::SHookTextures{GameClient()->m_GameSkin.m_SpriteHookHead, GameClient()->m_GameSkin.m_SpriteHookChain};
 	Graphics()->TextureSet(HookTextures.m_Head); // bestclient
 	Graphics()->QuadsSetRotation(angle(Dir) + pi);
 	// render head
