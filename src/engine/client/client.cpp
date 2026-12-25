@@ -4582,6 +4582,7 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 		m_apDemoSnapshots[SnapshotType] = &m_aDemoSnapshotData[SnapshotType];
 
 	SetState(IClient::STATE_DEMOPLAYBACK);
+	GameClient()->OnMapLoaded();
 	GameClient()->OnConnected();
 
 	m_DemoPlayer.Play();
