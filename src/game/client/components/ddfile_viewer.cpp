@@ -1038,6 +1038,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, bool UseVideo, const std
 	m_pPendingReplayMap = std::move(pReplayMap);
 	m_PositionDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
 	m_BestPositionTick = m_BestPositionCheckpoint = m_BestPositionPlayer = -1;
+	m_SeekPrimary = {};
 	m_aSeekPlayers.fill({});
 	m_BestPositionSteps = CSeekRegion::MAX_STEPS + 1;
 	m_BestPositionDistance = std::numeric_limits<float>::infinity();
@@ -1639,6 +1640,7 @@ std::optional<int> CDDFileViewer::ReadOfficialRuns(const IHttpRequest &Request)
 		str_copy(Run.m_aOfficialRevision, Recording.m_Revision.c_str());
 		Run.m_Camera = Recording.m_Camera;
 		Run.m_SingleFinisher = Recording.m_SingleFinisher;
+		Run.m_Teammates = Recording.m_Teammates;
 		Run.m_Rank = Recording.m_Rank;
 		Run.m_TeamRank = Recording.m_TeamRank;
 	}
@@ -1682,9 +1684,9 @@ void CDDFileViewer::StartRun(int RunIndex, bool UseCache)
 	m_Archive.m_Index = RunIndex;
 	m_pArchiveError = nullptr;
 	CArchiveRun &Run = m_Archive.m_Runs[RunIndex];
+	Run.m_MatchedCamera = -1;
 	if(m_Archive.m_Source == SOURCE_LOCAL)
 	{
-		Run.m_Camera = -1;
 		const bool PrepareMap = !Run.m_MapMatches && !(CanUseNativePlayback() && Client()->DemoPlayer_FindInGameScene(Run.m_LocalMap));
 		m_pIndexJob = std::make_shared<CIndexDemoJob>(*Storage(), Run.m_LocalPath.c_str(), true, PrepareMap);
 		Engine()->AddJob(m_pIndexJob);
@@ -2049,9 +2051,10 @@ void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 void CDDFileViewer::CompleteArchivePlayback()
 {
 	RememberArchiveRun();
-	m_ReplaySpectatorId = IsOpeningLocalArchive() && m_SeekAnyPlayer ?
-				      (ArchiveCamera() >= 0 ? ArchiveCamera() : SPEC_FREEVIEW) :
-				      SPEC_FOLLOW;
+	const int MatchedCamera = m_Archive.m_Index >= 0 ? m_Archive.m_Runs[m_Archive.m_Index].m_MatchedCamera : -1;
+	m_ReplaySpectatorId = IsOpeningLocalArchive() && m_SeekAnyPlayer ? SPEC_FREEVIEW : SPEC_FOLLOW;
+	if(MatchedCamera >= 0)
+		m_ReplaySpectatorId = MatchedCamera;
 	m_aReplayViewed.fill(false);
 	if(!IsOpeningLocalArchive())
 	{
@@ -2868,13 +2871,13 @@ vec2 CDDFileViewer::CharacterPosition(int Id) const
 
 int CDDFileViewer::ArchiveCamera() const
 {
-	return m_Archive.m_Index >= 0 ? m_Archive.m_Runs[m_Archive.m_Index].m_Camera : -1;
+	return m_Archive.m_Index >= 0 ? m_Archive.m_Runs[m_Archive.m_Index].Camera() : -1;
 }
 
 int CDDFileViewer::RecordedPlayer() const
 {
 	const auto &Archive = DisplayedArchive();
-	const int Camera = Archive.m_Index >= 0 ? Archive.m_Runs[Archive.m_Index].m_Camera : -1;
+	const int Camera = Archive.m_Index >= 0 ? Archive.m_Runs[Archive.m_Index].Camera() : -1;
 	return Camera >= 0 ? Camera : m_Current.m_LocalId;
 }
 
@@ -2940,7 +2943,11 @@ void CDDFileViewer::ReadSeekSnapshot(const CSnapshot &Snapshot, int Tick)
 {
 	if(m_SeekRace == ESeekRace::FINISHED)
 		return;
-	int Id = m_Archive.m_Index >= 0 ? m_Archive.m_Runs[m_Archive.m_Index].m_Camera : -1;
+	const auto *pRun = m_Archive.m_Index >= 0 ? &m_Archive.m_Runs[m_Archive.m_Index] : nullptr;
+	int Id = pRun ? pRun->m_Camera : -1;
+	// A reachable match for the primary player takes precedence. Once found,
+	// only the primary can improve the result.
+	const bool SeekTeammates = Id >= 0 && m_BestPositionPlayer != Id && pRun->m_Teammates.any();
 	CUnpacker Unpacker;
 	if(Id < 0 && !m_SeekAnyPlayer)
 	{
@@ -2964,7 +2971,7 @@ void CDDFileViewer::ReadSeekSnapshot(const CSnapshot &Snapshot, int Tick)
 		const auto *pItem = Snapshot.GetItem(i);
 		const int PlayerId = pItem->Id();
 		if(pItem->InternalType() != NETOBJTYPE_CHARACTER || !in_range(PlayerId, 0, MAX_CLIENTS - 1) ||
-			(!m_SeekAnyPlayer && PlayerId != Id))
+			(PlayerId != Id && !m_SeekAnyPlayer && !(SeekTeammates && pRun->m_Teammates.test(PlayerId))))
 			continue;
 		Unpacker.Reset(pItem->Data(), Snapshot.GetItemSize(i));
 		const auto *pCharacter = static_cast<const CNetObj_Character *>(m_NetObjects.SecureUnpackObj(NETOBJTYPE_CHARACTER, &Unpacker));
@@ -2973,7 +2980,7 @@ void CDDFileViewer::ReadSeekSnapshot(const CSnapshot &Snapshot, int Tick)
 			continue;
 
 		aPresent[PlayerId] = true;
-		auto &SeekPlayer = m_aSeekPlayers[m_SeekAnyPlayer ? PlayerId : 0];
+		auto &SeekPlayer = PlayerId == Id ? m_SeekPrimary : m_aSeekPlayers[PlayerId];
 		auto Character = *pCharacter;
 		auto &Collision = *m_pSeekCollision;
 		EvolveReplayCharacter(Character, Tick, Collision);
@@ -2993,11 +3000,11 @@ void CDDFileViewer::ReadSeekSnapshot(const CSnapshot &Snapshot, int Tick)
 			continue;
 		const float Distance = length_squared(Position - m_SeekAnchor->m_Position);
 		const int WantedCheckpoint = m_SeekAnchor->m_Checkpoint;
-		const auto Quality = [WantedCheckpoint](int PathLength, float DistanceSquared, int Checkpoint) {
+		const auto Quality = [Primary = pRun ? pRun->m_Camera : -1, WantedCheckpoint](int Player, int PathLength, float DistanceSquared, int Checkpoint) {
 			const bool Near = PathLength <= 6 && DistanceSquared < MAX_POSITION_DISTANCE * MAX_POSITION_DISTANCE;
-			return std::tuple(!Near, WantedCheckpoint >= 0 && WantedCheckpoint != Checkpoint, Near ? 0 : PathLength, DistanceSquared);
+			return std::tuple(Primary >= 0 && Player != Primary, !Near, WantedCheckpoint >= 0 && WantedCheckpoint != Checkpoint, Near ? 0 : PathLength, DistanceSquared);
 		};
-		if(Quality(Steps, Distance, SeekPlayer.m_Checkpoint) < Quality(m_BestPositionSteps, m_BestPositionDistance, m_BestPositionCheckpoint))
+		if(Quality(PlayerId, Steps, Distance, SeekPlayer.m_Checkpoint) < Quality(m_BestPositionPlayer, m_BestPositionSteps, m_BestPositionDistance, m_BestPositionCheckpoint))
 		{
 			m_BestPositionDistance = Distance;
 			m_BestPositionSteps = Steps;
@@ -3006,20 +3013,21 @@ void CDDFileViewer::ReadSeekSnapshot(const CSnapshot &Snapshot, int Tick)
 			m_BestPositionPlayer = PlayerId;
 		}
 	}
-	if(m_SeekAnyPlayer)
+	if(m_SeekAnyPlayer || SeekTeammates)
 	{
 		for(int PlayerId = 0; PlayerId < MAX_CLIENTS; ++PlayerId)
 			if(!aPresent[PlayerId])
 				m_aSeekPlayers[PlayerId] = {};
 	}
-	else if(Id < 0 || !aPresent[Id])
-		m_aSeekPlayers.front().m_PreviousPosition.reset();
+	if(Id < 0 || !aPresent[Id])
+		m_SeekPrimary.m_PreviousPosition.reset();
 }
 
 void CDDFileViewer::FindStartPosition()
 {
 	using Clock = std::chrono::steady_clock;
 	const auto SliceEnd = Clock::now() + std::chrono::milliseconds(3);
+	auto *pRun = m_Archive.m_Index >= 0 ? &m_Archive.m_Runs[m_Archive.m_Index] : nullptr;
 	do
 	{
 		// On opening, a match within two world units in the same tile is
@@ -3027,6 +3035,7 @@ void CDDFileViewer::FindStartPosition()
 		const bool ExactOrClose = m_BestPositionDistance == 0.0f ||
 					  (!m_ArchiveBehindPicker && m_BestPositionSteps == 0 && m_BestPositionDistance <= 4.0f);
 		const bool Perfect = ExactOrClose &&
+				     (!pRun || pRun->m_Camera < 0 || m_BestPositionPlayer == pRun->m_Camera) &&
 				     (m_SeekAnchor->m_Checkpoint < 0 || m_BestPositionCheckpoint == m_SeekAnchor->m_Checkpoint);
 		const bool TimedOut = Clock::now() >= m_PositionDeadline;
 		// Watch solo recordings can continue after the runner returns to spawn.
@@ -3037,8 +3046,8 @@ void CDDFileViewer::FindStartPosition()
 		const int LeadIn = m_ArchiveBehindPicker || m_SeekAnyPlayer ? 0 : SERVER_TICK_SPEED;
 		const bool Matched = m_BestPositionTick >= 0;
 		const int WantedTick = Matched ? std::max(FirstTick, m_BestPositionTick - LeadIn) : FirstTick;
-		if(m_SeekAnyPlayer)
-			m_Archive.m_Runs[m_Archive.m_Index].m_Camera = m_BestPositionPlayer;
+		if(pRun && (m_SeekAnyPlayer || (pRun->m_Camera >= 0 && m_BestPositionPlayer != pRun->m_Camera)))
+			pRun->m_MatchedCamera = m_BestPositionPlayer;
 		m_SeekAnchor.reset();
 		m_pSeekCollision = nullptr;
 		if(!Matched && m_Archive.m_Index >= 0 && !m_Archive.m_Runs[m_Archive.m_Index].m_MapMatches &&

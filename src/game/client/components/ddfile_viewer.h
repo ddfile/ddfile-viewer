@@ -25,6 +25,7 @@
 #include <game/gamecore.h>
 
 #include <array>
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -95,12 +96,16 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		char m_aOfficialBlob[97] = "";
 		char m_aOfficialRevision[33] = "";
 		int m_Camera = -1;
+		int m_MatchedCamera = -1;
 		bool m_SingleFinisher = false;
+		std::bitset<MAX_CLIENTS> m_Teammates;
 		int m_Rank = -1;
 		int m_TeamRank = -1;
 		std::string m_LocalPath;
 		CMapInfo m_LocalMap{};
 		bool m_MapMatches = true;
+
+		int Camera() const { return m_MatchedCamera >= 0 ? m_MatchedCamera : m_Camera; }
 	};
 
 	static constexpr int MAX_ARCHIVE_RUNS = 10;
@@ -249,6 +254,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 		std::optional<vec2> m_PreviousPosition;
 	};
 	std::array<CSeekPlayer, MAX_CLIENTS> m_aSeekPlayers;
+	CSeekPlayer m_SeekPrimary;
 	bool m_SeekAnyPlayer = false;
 	int m_BestPositionPlayer = -1;
 	int m_BestPositionCheckpoint = -1;

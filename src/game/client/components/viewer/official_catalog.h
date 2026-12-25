@@ -2,7 +2,9 @@
 #define GAME_CLIENT_COMPONENTS_VIEWER_OFFICIAL_CATALOG_H
 
 #include <engine/external/json-parser/json.h>
+#include <engine/shared/protocol.h>
 
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -27,6 +29,7 @@ public:
 		std::string m_Name;
 		int m_Camera = -1;
 		bool m_SingleFinisher = false;
+		std::bitset<MAX_CLIENTS> m_Teammates;
 		int m_Rank = -1;
 		int m_TeamRank = -1;
 	};
@@ -56,6 +59,7 @@ private:
 		int m_Camera;
 		bool m_Team;
 		bool m_SingleFinisher;
+		std::bitset<MAX_CLIENTS> m_Teammates;
 	};
 
 	static int RankIn(const json_value &MapRanks, double Time, bool Team, std::span<const std::string_view> vPlayers);
